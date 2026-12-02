@@ -291,8 +291,37 @@ textarea {
   color: var(--text-muted);
 }
 
-.settings-section {
-  margin-bottom: 24px;
+.version-options {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.version-btn {
+  flex: 1;
+  padding: 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.version-btn.active {
+  background: var(--accent);
+  color: #111;
+  border-color: var(--accent);
+}
+
+[data-theme="light"] .version-btn.active {
+  color: #fff;
+}
+
+.version-current {
+  font-size: 14px;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .settings-section h3 {

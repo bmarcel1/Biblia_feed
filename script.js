@@ -1,5 +1,15 @@
-const BIBLE_URL = 'https://raw.githubusercontent.com/maatheusgois/bible/main/versions/pt-br/nvi.json';
+const VERSIONS = {
+  nvi: {
+    name: 'NVI 2011',
+    url: 'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_nvi2011.json'
+  },
+  ara: {
+    name: 'ARA',
+    url: 'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_ara.json'
+  }
+};
 
+let currentVersion = localStorage.getItem('versy_version') || 'nvi';
 let bible = null;
 let currentBookIdx = 0;
 let currentChapterIdx = 0;
@@ -20,17 +30,27 @@ const notesArea = document.getElementById('notesArea');
 const saveNotes = document.getElementById('saveNotes');
 
 async function loadBible() {
-  feed.innerHTML = '<div class="loading">Carregando a Bíblia NVI...</div>';
+  const version = VERSIONS[currentVersion];
+  feed.innerHTML = `<div class="loading">Carregando ${version.name}...</div>`;
   try {
-    const res = await fetch(BIBLE_URL);
+    const res = await fetch(version.url);
     if (!res.ok) throw new Error('Falha ao carregar');
     bible = await res.json();
     renderChapter();
     setupBookSelector();
+    updateVersionUI();
   } catch (e) {
     feed.innerHTML = `<div class="loading">Erro ao carregar a Bíblia.<br>Verifique a conexão.<br><small>${e.message}</small></div>`;
     console.error(e);
   }
+}
+
+function updateVersionUI() {
+  const label = document.getElementById('versionLabel');
+  if (label) label.textContent = VERSIONS[currentVersion].name;
+  document.querySelectorAll('.version-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.version === currentVersion);
+  });
 }
 
 function getCurrentBook() {
@@ -42,7 +62,7 @@ function getCurrentChapter() {
 }
 
 function getVerseKey(bookIdx, chapterIdx, verseIdx) {
-  return `${bible[bookIdx].id}-${chapterIdx + 1}-${verseIdx + 1}`;
+  return `${bible[bookIdx].abbrev}-${chapterIdx + 1}-${verseIdx + 1}`;
 }
 
 function renderChapter() {
@@ -121,7 +141,7 @@ shareBtn.addEventListener('click', () => {
   const chapter = getCurrentChapter();
   const text = chapter[currentVerseIdx];
   const ref = `${book.name} ${currentChapterIdx + 1}:${currentVerseIdx + 1}`;
-  const shareText = `"${text}"\n— ${ref} (NVI)`;
+  const shareText = `"${text}"\n— ${ref} (${VERSIONS[currentVersion].name})`;
   if (navigator.share) {
     navigator.share({ text: shareText, title: ref });
   } else {
@@ -253,6 +273,20 @@ closeSettings.addEventListener('click', () => {
 document.querySelectorAll('.theme-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     applyTheme(btn.dataset.theme);
+  });
+});
+
+document.querySelectorAll('.version-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const newVersion = btn.dataset.version;
+    if (newVersion !== currentVersion) {
+      currentVersion = newVersion;
+      localStorage.setItem('versy_version', currentVersion);
+      currentBookIdx = 0;
+      currentChapterIdx = 0;
+      currentVerseIdx = 0;
+      loadBible();
+    }
   });
 });
 

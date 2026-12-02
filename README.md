@@ -22,9 +22,9 @@ O app é 100% estático (HTML + CSS + JS). Funciona offline após o primeiro car
 - Curtir versículos (coração) — salvo no localStorage
 - Compartilhar (Web Share API ou copiar)
 - Botão **Notas** com anotações pessoais
+- Suporte a **NVI 2011** e **ARA** (selecionável nas configurações)
 - Tema claro e escuro
-- Ajuste de tamanho da fonte (Pequeno / Médio / Grande)
-- Fonte do sistema (San Francisco no iOS)
+- Ajuste de tamanho da fonte
 - Interface mobile-first
 
 ## Copyright
