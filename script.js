@@ -41,9 +41,13 @@ async function loadBible() {
     bible = await res.json();
     // Restaurar marcador se existir para esta versão
     if (bookmark && bookmark.version === currentVersion) {
-      currentBookIdx = bookmark.bookIdx;
-      currentChapterIdx = bookmark.chapterIdx;
-      currentVerseIdx = bookmark.verseIdx;
+      if (bookmark.bookIdx < bible.length &&
+          bookmark.chapterIdx < bible[bookmark.bookIdx].chapters.length &&
+          bookmark.verseIdx < bible[bookmark.bookIdx].chapters[bookmark.chapterIdx].length) {
+        currentBookIdx = bookmark.bookIdx;
+        currentChapterIdx = bookmark.chapterIdx;
+        currentVerseIdx = bookmark.verseIdx;
+      }
     }
     renderChapter();
     setupBookSelector();
@@ -372,6 +376,7 @@ document.getElementById('fontLarger').addEventListener('click', () => {
 });
 
 // Load on start
+console.log('Iniciando carregamento da Bíblia...');
 loadBible();
 
 // Keyboard navigation for desktop

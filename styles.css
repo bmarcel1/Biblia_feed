@@ -96,6 +96,7 @@ header {
 }
 
 .verse-card {
+  min-height: calc(100vh - 160px);
   height: 100%;
   scroll-snap-align: start;
   display: flex;
