@@ -52,6 +52,7 @@ let pendingBookIdx = 0;
 let loadToken = 0;
 let liked = new Set(safeParse('versy_liked', []));
 let notes = safeParse('versy_notes', {});
+let categories = safeParse('versy_categories', {}); // { verseKey: ['familia', 'amor'] }
 let bookmark = safeParse('versy_bookmark', null);
 if (bookmark && bookmark.version === 'ara') bookmark.version = 'aa';
 
@@ -67,6 +68,8 @@ const closeModal = $('closeModal');
 const likeBtn = $('likeBtn');
 const shareBtn = $('shareBtn');
 const bookmarkBtn = $('bookmarkBtn');
+const tagBtn = $('tagBtn');
+const filterBtn = $('filterBtn');
 const bookmarkJumpBtn = $('bookmarkJumpBtn');
 const notesArea = $('notesArea');
 const saveNotes = $('saveNotes');
@@ -326,40 +329,152 @@ function getCurrentChapter() { return getCurrentBook().chapters[currentChapterId
 function getVerseKey(b, c, v) { return `${bible[b].abbrev}-${c + 1}-${v + 1}`; }
 
 /* ============ Renderização ============ */
+let loadedChapters = new Set(); // "bookIdx-chapterIdx"
+
+function createVerseCard(bookIdx, chapterIdx, verseIdx, text) {
+  const book = bible[bookIdx];
+  const card = document.createElement('div');
+  card.className = 'verse-card';
+  card.dataset.book = bookIdx;
+  card.dataset.chapter = chapterIdx;
+  card.dataset.verse = verseIdx;
+
+  const t = document.createElement('div');
+  t.className = 'verse-text';
+  t.textContent = text;
+
+  const r = document.createElement('div');
+  r.className = 'verse-ref';
+  r.textContent = `— ${book.name} ${chapterIdx + 1}:${verseIdx + 1}`;
+
+  card.append(t, r);
+  return card;
+}
+
+function appendChapter(bookIdx, chapterIdx) {
+  if (!bible || bookIdx < 0 || bookIdx >= bible.length) return false;
+  const book = bible[bookIdx];
+  if (chapterIdx < 0 || chapterIdx >= book.chapters.length) return false;
+
+  const key = `${bookIdx}-${chapterIdx}`;
+  if (loadedChapters.has(key)) return false;
+  loadedChapters.add(key);
+
+  const chapter = book.chapters[chapterIdx];
+  chapter.forEach((text, vIdx) => {
+    feed.appendChild(createVerseCard(bookIdx, chapterIdx, vIdx, text));
+  });
+  return true;
+}
+
+function getNextChapter(bookIdx, chapterIdx) {
+  const book = bible[bookIdx];
+  if (chapterIdx + 1 < book.chapters.length) {
+    return { bookIdx, chapterIdx: chapterIdx + 1 };
+  }
+  if (bookIdx + 1 < bible.length) {
+    return { bookIdx: bookIdx + 1, chapterIdx: 0 };
+  }
+  return null;
+}
+
+function preloadNextChapters(fromBook, fromChapter, count = 2) {
+  let next = getNextChapter(fromBook, fromChapter);
+  for (let i = 0; i < count && next; i++) {
+    appendChapter(next.bookIdx, next.chapterIdx);
+    next = getNextChapter(next.bookIdx, next.chapterIdx);
+  }
+}
+
 function renderChapter() {
   if (!bible) return;
   const book = getCurrentBook();
   const chapter = getCurrentChapter();
   if (!chapter) return;
-  bookChapterLabel.textContent = `${book.name} ${currentChapterIdx + 1}`;
 
+  // Limpa e recomeça a partir do capítulo atual
   feed.innerHTML = '';
-  chapter.forEach((text, vIdx) => {
-    const card = document.createElement('div');
-    card.className = 'verse-card';
-    card.dataset.verse = vIdx;
+  loadedChapters.clear();
 
-    const t = document.createElement('div');
-    t.className = 'verse-text';
-    t.textContent = text;
-
-    const r = document.createElement('div');
-    r.className = 'verse-ref';
-    r.textContent = `— ${book.name} ${currentChapterIdx + 1}:${vIdx + 1}`;
-
-    card.append(t, r);
-    feed.appendChild(card);
-  });
+  appendChapter(currentBookIdx, currentChapterIdx);
+  preloadNextChapters(currentBookIdx, currentChapterIdx, 3);
 
   const target = Math.min(currentVerseIdx, chapter.length - 1);
   currentVerseIdx = target;
+
   requestAnimationFrame(() => {
     const cards = feed.querySelectorAll('.verse-card');
-    if (cards[target]) cards[target].scrollIntoView({ behavior: 'instant', block: 'start' });
+    // Encontra o card correspondente ao versículo alvo
+    let targetCard = null;
+    for (const card of cards) {
+      if (parseInt(card.dataset.book, 10) === currentBookIdx &&
+          parseInt(card.dataset.chapter, 10) === currentChapterIdx &&
+          parseInt(card.dataset.verse, 10) === target) {
+        targetCard = card;
+        break;
+      }
+    }
+    if (targetCard) targetCard.scrollIntoView({ behavior: 'instant', block: 'start' });
+    updatePositionFromCard(targetCard || cards[0]);
     updateLikeButton();
     updateBookmarkButton();
   });
 }
+
+function updatePositionFromCard(card) {
+  if (!card) return;
+  const b = parseInt(card.dataset.book, 10);
+  const c = parseInt(card.dataset.chapter, 10);
+  const v = parseInt(card.dataset.verse, 10);
+  if (b !== currentBookIdx || c !== currentChapterIdx || v !== currentVerseIdx) {
+    currentBookIdx = b;
+    currentChapterIdx = c;
+    currentVerseIdx = v;
+    const book = bible[b];
+    bookChapterLabel.textContent = `${book.name} ${c + 1}`;
+  }
+}
+
+function onScroll() {
+  const cards = [...feed.querySelectorAll('.verse-card')];
+  if (!cards.length) return;
+
+  const feedRect = feed.getBoundingClientRect();
+  const center = feedRect.top + feedRect.height / 2;
+  let closest = null, minDist = Infinity;
+
+  cards.forEach(card => {
+    const rect = card.getBoundingClientRect();
+    const dist = Math.abs(rect.top + rect.height / 2 - center);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = card;
+    }
+  });
+
+  if (closest) updatePositionFromCard(closest);
+
+  // Se o último card está próximo do fundo, carrega o próximo capítulo
+  const lastCard = cards[cards.length - 1];
+  if (lastCard) {
+    const lastRect = lastCard.getBoundingClientRect();
+    if (lastRect.bottom < feedRect.bottom + feedRect.height) {
+      const lastBook = parseInt(lastCard.dataset.book, 10);
+      const lastChapter = parseInt(lastCard.dataset.chapter, 10);
+      const next = getNextChapter(lastBook, lastChapter);
+      if (next) {
+        appendChapter(next.bookIdx, next.chapterIdx);
+        // Pré-carrega mais um para fluidez
+        const after = getNextChapter(next.bookIdx, next.chapterIdx);
+        if (after) appendChapter(after.bookIdx, after.chapterIdx);
+      }
+    }
+  }
+
+  updateLikeButton();
+  updateBookmarkButton();
+}
+feed.addEventListener('scroll', onScroll);
 
 function isCurrentBookmark() {
   return !!bookmark &&
@@ -377,25 +492,6 @@ function updateLikeButton() {
   if (!bible) { likeBtn.classList.remove('liked'); return; }
   likeBtn.classList.toggle('liked', liked.has(getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx)));
 }
-
-function onScroll() {
-  const cards = [...feed.querySelectorAll('.verse-card')];
-  if (!cards.length) return;
-  const feedRect = feed.getBoundingClientRect();
-  const center = feedRect.top + feedRect.height / 2;
-  let closest = 0, minDist = Infinity;
-  cards.forEach((card, i) => {
-    const rect = card.getBoundingClientRect();
-    const dist = Math.abs(rect.top + rect.height / 2 - center);
-    if (dist < minDist) { minDist = dist; closest = i; }
-  });
-  if (closest !== currentVerseIdx) {
-    currentVerseIdx = closest;
-    updateLikeButton();
-    updateBookmarkButton();
-  }
-}
-feed.addEventListener('scroll', onScroll);
 
 /* ============ Ações ============ */
 likeBtn.addEventListener('click', () => {
@@ -606,6 +702,174 @@ saveNotes.addEventListener('click', () => {
   notasModal.classList.add('hidden');
 });
 
+/* ============ Categorias (#) ============ */
+const tagsModal = $('tagsModal');
+const closeTags = $('closeTags');
+const currentTagsEl = $('currentTags');
+const tagInput = $('tagInput');
+const addTagsBtn = $('addTagsBtn');
+
+function normalizeTag(tag) {
+  return tag.replace(/^#+/, '').trim().toLowerCase();
+}
+
+function getCurrentTags() {
+  if (!bible) return [];
+  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+  return categories[key] || [];
+}
+
+function renderCurrentTags() {
+  const tags = getCurrentTags();
+  currentTagsEl.innerHTML = '';
+  if (!tags.length) {
+    currentTagsEl.innerHTML = '<span style="color:var(--text-muted);font-size:14px;">Nenhuma categoria ainda</span>';
+    return;
+  }
+  tags.forEach(tag => {
+    const pill = document.createElement('span');
+    pill.className = 'tag-pill';
+    pill.innerHTML = `#${tag} <button class="remove-tag" data-tag="${tag}">×</button>`;
+    currentTagsEl.appendChild(pill);
+  });
+  currentTagsEl.querySelectorAll('.remove-tag').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+      const tag = btn.dataset.tag;
+      categories[key] = (categories[key] || []).filter(t => t !== tag);
+      if (!categories[key].length) delete categories[key];
+      safeSet('versy_categories', categories);
+      renderCurrentTags();
+    });
+  });
+}
+
+tagBtn.addEventListener('click', () => {
+  if (!bible) return;
+  renderCurrentTags();
+  tagInput.value = '';
+  tagsModal.classList.remove('hidden');
+  tagInput.focus();
+});
+
+closeTags.addEventListener('click', () => tagsModal.classList.add('hidden'));
+
+addTagsBtn.addEventListener('click', () => {
+  if (!bible) return;
+  const raw = tagInput.value.trim();
+  if (!raw) return;
+  const newTags = raw.split(/[\s,]+/).map(normalizeTag).filter(Boolean);
+  if (!newTags.length) return;
+
+  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+  const existing = new Set(categories[key] || []);
+  newTags.forEach(t => existing.add(t));
+  categories[key] = [...existing];
+  safeSet('versy_categories', categories);
+  tagInput.value = '';
+  renderCurrentTags();
+});
+
+/* ============ Filtro por categoria ============ */
+const filterModal = $('filterModal');
+const closeFilter = $('closeFilter');
+const filterBookSelect = $('filterBookSelect');
+const filterCategory = $('filterCategory');
+const searchFilterBtn = $('searchFilterBtn');
+const filterResults = $('filterResults');
+
+function populateFilterBooks() {
+  filterBookSelect.innerHTML = '<option value="">Todos os livros</option>';
+  if (!bible) return;
+  bible.forEach((book, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = book.name;
+    filterBookSelect.appendChild(opt);
+  });
+}
+
+filterBtn.addEventListener('click', () => {
+  if (!bible) {
+    alert('Aguarde a Bíblia carregar.');
+    return;
+  }
+  populateFilterBooks();
+  filterResults.innerHTML = '';
+  filterCategory.value = '';
+  filterModal.classList.remove('hidden');
+});
+
+closeFilter.addEventListener('click', () => filterModal.classList.add('hidden'));
+
+searchFilterBtn.addEventListener('click', () => {
+  if (!bible) return;
+  const bookFilter = filterBookSelect.value; // "" or index as string
+  const catRaw = filterCategory.value.trim();
+  if (!catRaw) {
+    filterResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);">Digite uma categoria (ex: #familia)</p>';
+    return;
+  }
+  const searchTag = normalizeTag(catRaw);
+  if (!searchTag) return;
+
+  const results = [];
+  for (const [key, tags] of Object.entries(categories)) {
+    if (!tags.includes(searchTag)) continue;
+    // key format: abbrev-chapter-verse
+    const parts = key.split('-');
+    if (parts.length < 3) continue;
+    const verseNum = parseInt(parts.pop(), 10);
+    const chapterNum = parseInt(parts.pop(), 10);
+    const abbrev = parts.join('-');
+
+    // Find book
+    let bookIdx = -1;
+    for (let i = 0; i < bible.length; i++) {
+      if (bible[i].abbrev === abbrev) { bookIdx = i; break; }
+    }
+    if (bookIdx === -1) continue;
+
+    if (bookFilter !== '' && parseInt(bookFilter, 10) !== bookIdx) continue;
+
+    const chapter = bible[bookIdx].chapters[chapterNum - 1];
+    if (!chapter || !chapter[verseNum - 1]) continue;
+
+    results.push({
+      bookIdx,
+      chapterIdx: chapterNum - 1,
+      verseIdx: verseNum - 1,
+      text: chapter[verseNum - 1],
+      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`,
+      tags: tags
+    });
+  }
+
+  filterResults.innerHTML = '';
+  if (!results.length) {
+    filterResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo encontrado com essa categoria.</p>';
+    return;
+  }
+
+  results.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'filter-result-item';
+    item.innerHTML = `
+      <div class="filter-result-ref">${r.ref}</div>
+      <div class="filter-result-text">${r.text}</div>
+      <div class="filter-result-tags">${r.tags.map(t => '#' + t).join(' ')}</div>
+    `;
+    item.addEventListener('click', () => {
+      currentBookIdx = r.bookIdx;
+      currentChapterIdx = r.chapterIdx;
+      currentVerseIdx = r.verseIdx;
+      filterModal.classList.add('hidden');
+      renderChapter();
+    });
+    filterResults.appendChild(item);
+  });
+});
+
 // Fechar modais ao tocar no fundo escuro
 document.querySelectorAll('.modal').forEach(modal => {
   modal.addEventListener('click', (e) => {
@@ -616,13 +880,22 @@ document.querySelectorAll('.modal').forEach(modal => {
 /* ============ Teclado (desktop) ============ */
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || document.querySelector('.modal:not(.hidden)')) return;
-  const cards = feed.querySelectorAll('.verse-card');
-  if (e.key === 'ArrowDown' && currentVerseIdx < cards.length - 1) {
+  const cards = [...feed.querySelectorAll('.verse-card')];
+  if (!cards.length) return;
+
+  let currentIndex = cards.findIndex(card =>
+    parseInt(card.dataset.book, 10) === currentBookIdx &&
+    parseInt(card.dataset.chapter, 10) === currentChapterIdx &&
+    parseInt(card.dataset.verse, 10) === currentVerseIdx
+  );
+  if (currentIndex === -1) currentIndex = 0;
+
+  if (e.key === 'ArrowDown' && currentIndex < cards.length - 1) {
     e.preventDefault();
-    cards[currentVerseIdx + 1].scrollIntoView({ behavior: 'smooth' });
-  } else if (e.key === 'ArrowUp' && currentVerseIdx > 0) {
+    cards[currentIndex + 1].scrollIntoView({ behavior: 'smooth' });
+  } else if (e.key === 'ArrowUp' && currentIndex > 0) {
     e.preventDefault();
-    cards[currentVerseIdx - 1].scrollIntoView({ behavior: 'smooth' });
+    cards[currentIndex - 1].scrollIntoView({ behavior: 'smooth' });
   }
 });
 
