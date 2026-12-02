@@ -149,9 +149,9 @@ header {
   transform: scale(0.92);
 }
 
-.action-btn.liked svg {
-  fill: var(--heart);
-  stroke: var(--heart);
+.action-btn.bookmarked svg {
+  fill: var(--accent);
+  stroke: var(--accent);
 }
 
 footer {
