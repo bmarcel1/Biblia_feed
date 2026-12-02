@@ -223,6 +223,7 @@ if (supabaseClient) {
 }
 
 /* ============ Carregamento ============ */
+function normalizeBible(data) {
   if (!Array.isArray(data) || data.length < 60) throw new Error('Formato inesperado');
   return data.map((b, i) => {
     if (!b || !Array.isArray(b.chapters)) throw new Error('Formato inesperado');
