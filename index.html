@@ -4,10 +4,32 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Versy - Leitura Bíblica</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Lora:ital,wght@0,400;0,500;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <div id="app">
+  <!-- Tela de Login -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-box">
+      <h1>Versy</h1>
+      <p class="auth-subtitle">Leitura Bíblica</p>
+      <form id="authForm">
+        <input type="email" id="authEmail" placeholder="Seu e-mail" required autocomplete="email">
+        <input type="password" id="authPassword" placeholder="Senha (mín. 8 caracteres)" required minlength="8" autocomplete="current-password">
+        <button type="submit" id="authSubmit" class="primary-btn">Entrar</button>
+      </form>
+      <p class="auth-switch">
+        <span id="authModeText">Não tem conta?</span>
+        <button type="button" id="toggleAuthMode">Criar conta</button>
+      </p>
+      <p id="authMessage" class="auth-message"></p>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
     <header>
       <button class="icon-btn" id="profileBtn" aria-label="Perfil">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -21,7 +43,7 @@
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
-      <div style="width: 44px;"></div> <!-- espaço para equilibrar o header -->
+      <div style="width: 44px;"></div>
     </header>
 
     <main id="feed" class="feed"></main>
@@ -122,6 +144,7 @@
           <div class="theme-options">
             <button class="theme-btn" data-theme="dark">Escuro</button>
             <button class="theme-btn" data-theme="light">Claro</button>
+            <button class="theme-btn" data-theme="kindle">Kindle</button>
           </div>
         </div>
         <div class="settings-section">
@@ -131,6 +154,21 @@
             <span id="fontSizeLabel">Médio</span>
             <button id="fontLarger">A+</button>
           </div>
+        </div>
+        <div class="settings-section">
+          <h3>Fonte</h3>
+          <select id="fontFamilySelect" class="font-select">
+            <option value="system">Sistema (padrão)</option>
+            <option value="Literata">Literata (estilo livro)</option>
+            <option value="Merriweather">Merriweather</option>
+            <option value="Lora">Lora</option>
+            <option value="EB Garamond">EB Garamond</option>
+            <option value="Libre Baskerville">Libre Baskerville</option>
+            <option value="Source Sans 3">Source Sans 3</option>
+          </select>
+        </div>
+        <div class="settings-section">
+          <button id="logoutBtn" class="primary-btn" style="margin-top: 20px; background: #ff4d6d; color: white;">Sair</button>
         </div>
       </div>
     </div>

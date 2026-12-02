@@ -15,6 +15,19 @@ App web inspirado no **Versy** (feed de versículos bíblicos com curtidas e sal
 
 O app é 100% estático (HTML + CSS + JS). Funciona offline após o primeiro carregamento (o JSON da Bíblia fica em cache do navegador).
 
+## Autenticação (Login com e-mail)
+
+O app usa **Supabase** para login com e-mail + senha e confirmação por e-mail.
+
+As credenciais já estão configuradas no `script.js`.
+
+Fluxo:
+- Usuários podem criar conta (recebem e-mail de confirmação automaticamente).
+- Depois de confirmar o e-mail, podem fazer login.
+- Senha mínima: 8 caracteres.
+
+**Importante**: No painel do Supabase, em **Authentication → URL Configuration**, adicione a URL do seu site (ex: GitHub Pages) em "Site URL" e "Redirect URLs" para o link de confirmação funcionar corretamente.
+
 ## Funcionalidades
 
 - Feed vertical estilo Instagram/TikTok de versículos
@@ -22,10 +35,12 @@ O app é 100% estático (HTML + CSS + JS). Funciona offline após o primeiro car
 - Curtir versículos (coração) — salvo no localStorage
 - Compartilhar (Web Share API ou copiar)
 - Botão **Notas** com anotações pessoais
-- Suporte a **NVI** e **AA** (Almeida Revisada Imprensa Bíblica), selecionável nas configurações
-- Tema claro e escuro
+- Suporte a **NVI** e **AA**
+- Tema claro, escuro e **Kindle** (fundo amarelo/sepia)
 - Ajuste de tamanho da fonte
+- **6 opções de fonte** (sistema + Literata, Merriweather, Lora, EB Garamond, Libre Baskerville, Source Sans 3)
 - Interface mobile-first
+- Login com e-mail e senha + confirmação por e-mail
 
 ## Copyright
 
@@ -35,7 +50,7 @@ Para uso comercial ou redistribuição, obtenha a licença adequada.
 
 ## Personalização
 
-- Em `script.js` (objeto `VERSIONS`) você pode trocar ou adicionar URLs de outras versões (ex.: `pt_acf.json`).
+- Em `script.js` (objeto `VERSIONS`) você pode trocar ou adicionar URLs de outras versões.
 - Estilos em `styles.css`.
 - Ícones SVG inline no HTML.
 

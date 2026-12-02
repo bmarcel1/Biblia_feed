@@ -8,6 +8,7 @@
   --heart: #ff4d6d;
   --border: #2a2a2a;
   --verse-size: 28px;
+  --verse-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
 
 [data-theme="light"] {
@@ -19,6 +20,17 @@
   --accent: #007aff;
   --heart: #ff3b30;
   --border: #e5e5ea;
+}
+
+[data-theme="kindle"] {
+  --bg: #f4ecd8;
+  --bg-secondary: #efe4c8;
+  --bg-card: #f8f1e3;
+  --text: #3a2f1f;
+  --text-muted: #6b5d45;
+  --accent: #c49a6c;
+  --heart: #d32f2f;
+  --border: #e0d3b8;
 }
 
 * {
@@ -111,13 +123,13 @@ header {
 }
 
 .verse-text {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: var(--verse-font);
   font-size: var(--verse-size);
-  line-height: 1.4;
+  line-height: 1.45;
   font-weight: 400;
   max-width: 680px;
   margin-bottom: 20px;
-  transition: font-size 0.2s;
+  transition: font-size 0.2s, font-family 0.2s;
 }
 
 .verse-ref {
@@ -399,4 +411,110 @@ textarea {
 
 @keyframes like-pop {
   50% { transform: scale(1.25); }
+}
+
+/* ============ Auth Screen ============ */
+.auth-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.auth-screen.hidden {
+  display: none !important;
+}
+
+.auth-box {
+  background: var(--bg-card);
+  padding: 32px 28px;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+  text-align: center;
+}
+
+.auth-box h1 {
+  font-size: 32px;
+  margin-bottom: 4px;
+  letter-spacing: -0.5px;
+}
+
+.auth-subtitle {
+  color: var(--text-muted);
+  margin-bottom: 28px;
+  font-size: 15px;
+}
+
+.auth-box input {
+  width: 100%;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  font-size: 16px;
+  font-family: inherit;
+}
+
+.auth-box input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.auth-switch {
+  margin-top: 20px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.auth-switch button {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: 6px;
+  font-size: 14px;
+}
+
+.auth-message {
+  margin-top: 16px;
+  font-size: 14px;
+  min-height: 20px;
+  color: var(--text-muted);
+}
+
+.auth-message.success {
+  color: #34c759;
+}
+
+.auth-message.error {
+  color: #ff3b30;
+}
+
+.font-select {
+  width: 100%;
+  padding: 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+[data-theme="kindle"] .primary-btn {
+  color: #fff;
+}
+
+[data-theme="kindle"] .version-btn.active,
+[data-theme="kindle"] .theme-btn.active {
+  color: #fff;
 }

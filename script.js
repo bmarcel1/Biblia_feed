@@ -78,8 +78,151 @@ const closeSettings = $('closeSettings');
 const themeBtn = $('themeBtn');
 const profileBtn = $('profileBtn');
 
+/* ============ Supabase Auth ============ */
+// Credenciais do projeto Supabase
+const SUPABASE_URL = 'https://rdhkmclwzbykueeazifx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_HmyRqNCUTSCIOE6a1QKN0Q_ZOFWDMxv';
+
+let supabaseClient = null;
+let isRegisterMode = false;
+let currentUser = null;
+
+try {
+  const { createClient } = supabase;
+  supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+} catch (e) {
+  console.warn('Supabase não configurado ainda. Configure as chaves no script.js');
+}
+
+const authScreen = $('authScreen');
+const authForm = $('authForm');
+const authEmail = $('authEmail');
+const authPassword = $('authPassword');
+const authSubmit = $('authSubmit');
+const toggleAuthMode = $('toggleAuthMode');
+const authModeText = $('authModeText');
+const authMessage = $('authMessage');
+const logoutBtn = $('logoutBtn');
+const appEl = $('app');
+
+function showAuthMessage(msg, type = '') {
+  authMessage.textContent = msg;
+  authMessage.className = 'auth-message' + (type ? ' ' + type : '');
+}
+
+function showApp() {
+  authScreen.classList.add('hidden');
+  appEl.classList.remove('hidden');
+  updateVersionUI();
+  if (!bible) loadBible();
+}
+
+function showAuth() {
+  appEl.classList.add('hidden');
+  authScreen.classList.remove('hidden');
+  authForm.reset();
+  showAuthMessage('');
+}
+
+async function checkSession() {
+  if (!supabaseClient) {
+    showAuthMessage('Erro ao conectar com o serviço de autenticação.', 'error');
+    showAuth();
+    return;
+  }
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (session) {
+    currentUser = session.user;
+    showApp();
+  } else {
+    showAuth();
+  }
+}
+
+toggleAuthMode.addEventListener('click', () => {
+  isRegisterMode = !isRegisterMode;
+  if (isRegisterMode) {
+    authSubmit.textContent = 'Criar conta';
+    authModeText.textContent = 'Já tem conta?';
+    toggleAuthMode.textContent = 'Entrar';
+    showAuthMessage('');
+  } else {
+    authSubmit.textContent = 'Entrar';
+    authModeText.textContent = 'Não tem conta?';
+    toggleAuthMode.textContent = 'Criar conta';
+    showAuthMessage('');
+  }
+});
+
+authForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+
+  if (password.length < 8) {
+    showAuthMessage('A senha deve ter no mínimo 8 caracteres.', 'error');
+    return;
+  }
+
+  if (!supabaseClient) {
+    showAuthMessage('Erro de configuração do serviço de autenticação.', 'error');
+    return;
+  }
+
+  authSubmit.disabled = true;
+  showAuthMessage('Aguarde...');
+
+  try {
+    if (isRegisterMode) {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: window.location.origin + window.location.pathname
+        }
+      });
+      if (error) throw error;
+      showAuthMessage('Conta criada! Verifique seu e-mail para confirmar a conta antes de entrar.', 'success');
+      isRegisterMode = false;
+      toggleAuthMode.click(); // volta para modo login
+    } else {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
+      if (error) throw error;
+      currentUser = data.user;
+      showApp();
+    }
+  } catch (error) {
+    showAuthMessage(error.message || 'Erro ao autenticar.', 'error');
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+logoutBtn.addEventListener('click', async () => {
+  if (supabaseClient) {
+    await supabaseClient.auth.signOut();
+  }
+  currentUser = null;
+  showAuth();
+  settingsModal.classList.add('hidden');
+});
+
+// Escuta mudanças de auth (ex: confirmação de email)
+if (supabaseClient) {
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' && session) {
+      currentUser = session.user;
+      showApp();
+    } else if (event === 'SIGNED_OUT') {
+      showAuth();
+    }
+  });
+}
+
 /* ============ Carregamento ============ */
-function normalizeBible(data) {
   if (!Array.isArray(data) || data.length < 60) throw new Error('Formato inesperado');
   return data.map((b, i) => {
     if (!b || !Array.isArray(b.chapters)) throw new Error('Formato inesperado');
@@ -369,8 +512,18 @@ function showChapters(bookIdx) {
 /* ============ Tema e fonte ============ */
 let currentTheme = localStorage.getItem('versy_theme') || 'dark';
 let fontSizeIndex = parseInt(localStorage.getItem('versy_fontSize') || '1', 10);
+let currentFontFamily = localStorage.getItem('versy_fontFamily') || 'system';
 const fontSizes = [22, 28, 36];
 const fontLabels = ['Pequeno', 'Médio', 'Grande'];
+const fontFamilies = {
+  system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
+  'Literata': '"Literata", Georgia, serif',
+  'Merriweather': '"Merriweather", Georgia, serif',
+  'Lora': '"Lora", Georgia, serif',
+  'EB Garamond': '"EB Garamond", Georgia, serif',
+  'Libre Baskerville': '"Libre Baskerville", Georgia, serif',
+  'Source Sans 3': '"Source Sans 3", system-ui, sans-serif'
+};
 if (!(fontSizeIndex >= 0 && fontSizeIndex < fontSizes.length)) fontSizeIndex = 1;
 
 function applyTheme(theme) {
@@ -388,8 +541,18 @@ function applyFontSize() {
   safeSet('versy_fontSize', String(fontSizeIndex));
 }
 
+function applyFontFamily(family) {
+  const stack = fontFamilies[family] || fontFamilies.system;
+  document.documentElement.style.setProperty('--verse-font', stack);
+  currentFontFamily = family;
+  safeSet('versy_fontFamily', family);
+  const select = $('fontFamilySelect');
+  if (select) select.value = family;
+}
+
 applyTheme(currentTheme);
 applyFontSize();
+applyFontFamily(currentFontFamily);
 
 const openSettings = () => settingsModal.classList.remove('hidden');
 themeBtn.addEventListener('click', openSettings);
@@ -398,6 +561,10 @@ closeSettings.addEventListener('click', () => settingsModal.classList.add('hidde
 
 document.querySelectorAll('.theme-btn').forEach(btn => {
   btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+});
+
+$('fontFamilySelect').addEventListener('change', (e) => {
+  applyFontFamily(e.target.value);
 });
 
 document.querySelectorAll('.version-btn').forEach(btn => {
@@ -460,4 +627,5 @@ document.addEventListener('keydown', (e) => {
 
 /* ============ Início ============ */
 updateVersionUI();
-loadBible();
+checkSession(); // verifica login antes de carregar a Bíblia
+
