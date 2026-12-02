@@ -386,3 +386,17 @@ textarea {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Curtir: faltava estilo para o estado "liked" */
+.action-btn.liked svg {
+  fill: var(--heart);
+  stroke: var(--heart);
+}
+
+.action-btn.liked {
+  animation: like-pop 0.25s ease;
+}
+
+@keyframes like-pop {
+  50% { transform: scale(1.25); }
+}
