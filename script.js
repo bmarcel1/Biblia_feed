@@ -114,6 +114,8 @@ function updateBookmarkButton() {
                     bookmark.verseIdx === currentVerseIdx;
   bookmarkBtn.classList.toggle('bookmarked', isCurrent);
 }
+
+function updateLikeButton() {
   const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
   if (liked.has(key)) {
     likeBtn.classList.add('liked');
