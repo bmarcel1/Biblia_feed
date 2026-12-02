@@ -4,7 +4,7 @@ App web inspirado no **Versy** (feed de versículos bíblicos com curtidas e sal
 
 ## Versão
 
-- **NVI** (Nova Versão Internacional) em português
+- **NVI** (Nova Versão Internacional) e **AA** em português
 - Texto carregado dinamicamente de fonte pública
 
 ## Como usar
@@ -22,7 +22,7 @@ O app é 100% estático (HTML + CSS + JS). Funciona offline após o primeiro car
 - Curtir versículos (coração) — salvo no localStorage
 - Compartilhar (Web Share API ou copiar)
 - Botão **Notas** com anotações pessoais
-- Suporte a **NVI 2011** e **ARA** (selecionável nas configurações)
+- Suporte a **NVI** e **AA** (Almeida Revisada Imprensa Bíblica), selecionável nas configurações
 - Tema claro e escuro
 - Ajuste de tamanho da fonte
 - Interface mobile-first
@@ -35,7 +35,7 @@ Para uso comercial ou redistribuição, obtenha a licença adequada.
 
 ## Personalização
 
-- Em `script.js` você pode trocar a URL da Bíblia por outra versão (ACF, ARC, etc.).
+- Em `script.js` (objeto `VERSIONS`) você pode trocar ou adicionar URLs de outras versões (ex.: `pt_acf.json`).
 - Estilos em `styles.css`.
 - Ícones SVG inline no HTML.
 

@@ -1,87 +1,192 @@
+/* ============ Fontes da Bíblia ============
+   Cada versão tem uma lista de URLs; o app tenta uma por uma até uma funcionar.
+   (Os nomes antigos pt_nvi2011.json e pt_ara.json NÃO existem no repositório.) */
 const VERSIONS = {
   nvi: {
-    name: 'NVI 2011',
-    url: 'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_nvi2011.json'
+    name: 'NVI',
+    urls: [
+      'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_nvi.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/bible@master/json/pt_nvi.json',
+      'https://raw.githubusercontent.com/thiagobodruk/bible/main/json/pt_nvi.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/bible@main/json/pt_nvi.json',
+      'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/nvi.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/biblia@master/json/nvi.json'
+    ]
   },
-  ara: {
-    name: 'ARA',
-    url: 'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_ara.json'
+  aa: {
+    name: 'AA',
+    urls: [
+      'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/pt_aa.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/bible@master/json/pt_aa.json',
+      'https://raw.githubusercontent.com/thiagobodruk/bible/main/json/pt_aa.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/bible@main/json/pt_aa.json',
+      'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/aa.json',
+      'https://cdn.jsdelivr.net/gh/thiagobodruk/biblia@master/json/aa.json'
+    ]
   }
 };
 
+// Nomes em português (usados se o JSON não trouxer o nome do livro)
+const BOOK_NAMES = ['Gênesis','Êxodo','Levítico','Números','Deuteronômio','Josué','Juízes','Rute','1 Samuel','2 Samuel','1 Reis','2 Reis','1 Crônicas','2 Crônicas','Esdras','Neemias','Ester','Jó','Salmos','Provérbios','Eclesiastes','Cantares','Isaías','Jeremias','Lamentações','Ezequiel','Daniel','Oseias','Joel','Amós','Obadias','Jonas','Miqueias','Naum','Habacuque','Sofonias','Ageu','Zacarias','Malaquias','Mateus','Marcos','Lucas','João','Atos','Romanos','1 Coríntios','2 Coríntios','Gálatas','Efésios','Filipenses','Colossenses','1 Tessalonicenses','2 Tessalonicenses','1 Timóteo','2 Timóteo','Tito','Filemom','Hebreus','Tiago','1 Pedro','2 Pedro','1 João','2 João','3 João','Judas','Apocalipse'];
+
+/* ============ Estado ============ */
+function safeParse(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : JSON.parse(v);
+  } catch (e) { return fallback; }
+}
+function safeSet(key, value) {
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch (e) {}
+}
+
 let currentVersion = localStorage.getItem('versy_version') || 'nvi';
+if (currentVersion === 'ara') currentVersion = 'aa';           // valor antigo salvo
+if (!VERSIONS[currentVersion]) currentVersion = 'nvi';
+
 let bible = null;
 let currentBookIdx = 0;
 let currentChapterIdx = 0;
 let currentVerseIdx = 0;
-let liked = new Set(JSON.parse(localStorage.getItem('versy_liked') || '[]'));
-let notes = JSON.parse(localStorage.getItem('versy_notes') || '{}');
-let bookmark = JSON.parse(localStorage.getItem('versy_bookmark') || 'null');
+let pendingBookIdx = 0;
+let loadToken = 0;
+let liked = new Set(safeParse('versy_liked', []));
+let notes = safeParse('versy_notes', {});
+let bookmark = safeParse('versy_bookmark', null);
+if (bookmark && bookmark.version === 'ara') bookmark.version = 'aa';
 
-const feed = document.getElementById('feed');
-const bookChapterLabel = document.getElementById('bookChapterLabel');
-const bookSelector = document.getElementById('bookSelector');
-const selectorModal = document.getElementById('selectorModal');
-const booksList = document.getElementById('booksList');
-const chaptersList = document.getElementById('chaptersList');
-const closeModal = document.getElementById('closeModal');
-const likeBtn = document.getElementById('likeBtn');
-const shareBtn = document.getElementById('shareBtn');
-const bookmarkBtn = document.getElementById('bookmarkBtn');
-const bookmarkJumpBtn = document.getElementById('bookmarkJumpBtn');
-const notesArea = document.getElementById('notesArea');
-const saveNotes = document.getElementById('saveNotes');
+/* ============ Elementos ============ */
+const $ = (id) => document.getElementById(id);
+const feed = $('feed');
+const bookChapterLabel = $('bookChapterLabel');
+const bookSelector = $('bookSelector');
+const selectorModal = $('selectorModal');
+const booksList = $('booksList');
+const chaptersList = $('chaptersList');
+const closeModal = $('closeModal');
+const likeBtn = $('likeBtn');
+const shareBtn = $('shareBtn');
+const bookmarkBtn = $('bookmarkBtn');
+const bookmarkJumpBtn = $('bookmarkJumpBtn');
+const notesArea = $('notesArea');
+const saveNotes = $('saveNotes');
+const notasBtn = $('notasBtn');
+const notasModal = $('notasModal');
+const closeNotas = $('closeNotas');
+const settingsModal = $('settingsModal');
+const closeSettings = $('closeSettings');
+const themeBtn = $('themeBtn');
+const profileBtn = $('profileBtn');
+
+/* ============ Carregamento ============ */
+function normalizeBible(data) {
+  if (!Array.isArray(data) || data.length < 60) throw new Error('Formato inesperado');
+  return data.map((b, i) => {
+    if (!b || !Array.isArray(b.chapters)) throw new Error('Formato inesperado');
+    return {
+      abbrev: b.abbrev || String(i),
+      name: b.name || b.book || (data.length === 66 ? BOOK_NAMES[i] : b.abbrev) || `Livro ${i + 1}`,
+      chapters: b.chapters
+    };
+  });
+}
+
+async function fetchBibleData(urls) {
+  let cache = null;
+  try { cache = await caches.open('versy-bible-v1'); } catch (e) {}
+
+  // 1) cache local (funciona offline depois do primeiro carregamento)
+  if (cache) {
+    for (const url of urls) {
+      try {
+        const hit = await cache.match(url);
+        if (hit) return normalizeBible(JSON.parse((await hit.text()).replace(/^\uFEFF/, '')));
+      } catch (e) {}
+    }
+  }
+
+  // 2) rede, tentando cada URL
+  let lastError = new Error('Nenhuma fonte respondeu');
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const raw = (await res.clone().text()).replace(/^\uFEFF/, '');
+      const data = normalizeBible(JSON.parse(raw));
+      if (cache) { try { await cache.put(url, res); } catch (e) {} }
+      return data;
+    } catch (e) {
+      lastError = e;
+      console.warn('Falha em', url, e);
+    }
+  }
+  throw lastError;
+}
 
 async function loadBible() {
+  const token = ++loadToken;
   const version = VERSIONS[currentVersion];
-  feed.innerHTML = `<div class="loading">Carregando ${version.name}...</div>`;
+  bible = null;
+  feed.innerHTML = '';
+  const loading = document.createElement('div');
+  loading.className = 'loading';
+  loading.textContent = `Carregando ${version.name}...`;
+  feed.appendChild(loading);
+
   try {
-    const res = await fetch(version.url);
-    if (!res.ok) throw new Error('Falha ao carregar');
-    bible = await res.json();
-    // Restaurar marcador se existir para esta versão
-    if (bookmark && bookmark.version === currentVersion) {
-      if (bookmark.bookIdx < bible.length &&
-          bookmark.chapterIdx < bible[bookmark.bookIdx].chapters.length &&
-          bookmark.verseIdx < bible[bookmark.bookIdx].chapters[bookmark.chapterIdx].length) {
-        currentBookIdx = bookmark.bookIdx;
-        currentChapterIdx = bookmark.chapterIdx;
-        currentVerseIdx = bookmark.verseIdx;
-      }
+    const data = await fetchBibleData(version.urls);
+    if (token !== loadToken) return;            // outra versão foi pedida no meio do caminho
+    bible = data;
+
+    if (bookmark && bookmark.version === currentVersion &&
+        bible[bookmark.bookIdx] &&
+        bible[bookmark.bookIdx].chapters[bookmark.chapterIdx] &&
+        bookmark.verseIdx < bible[bookmark.bookIdx].chapters[bookmark.chapterIdx].length) {
+      currentBookIdx = bookmark.bookIdx;
+      currentChapterIdx = bookmark.chapterIdx;
+      currentVerseIdx = bookmark.verseIdx;
     }
-    renderChapter();
     setupBookSelector();
     updateVersionUI();
+    renderChapter();
   } catch (e) {
-    feed.innerHTML = `<div class="loading">Erro ao carregar a Bíblia.<br>Verifique a conexão.<br><small>${e.message}</small></div>`;
+    if (token !== loadToken) return;
     console.error(e);
+    feed.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'loading';
+    box.innerHTML = 'Erro ao carregar a Bíblia.<br>Verifique a conexão.';
+    const small = document.createElement('small');
+    small.textContent = e.message;
+    const retry = document.createElement('button');
+    retry.className = 'retry-btn';
+    retry.textContent = 'Tentar novamente';
+    retry.addEventListener('click', loadBible);
+    box.append(small, retry);
+    feed.appendChild(box);
+    updateVersionUI();
   }
 }
 
 function updateVersionUI() {
-  const label = document.getElementById('versionLabel');
+  const label = $('versionLabel');
   if (label) label.textContent = VERSIONS[currentVersion].name;
   document.querySelectorAll('.version-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.version === currentVersion);
   });
 }
 
-function getCurrentBook() {
-  return bible[currentBookIdx];
-}
+/* ============ Helpers ============ */
+function getCurrentBook() { return bible[currentBookIdx]; }
+function getCurrentChapter() { return getCurrentBook().chapters[currentChapterIdx]; }
+function getVerseKey(b, c, v) { return `${bible[b].abbrev}-${c + 1}-${v + 1}`; }
 
-function getCurrentChapter() {
-  return getCurrentBook().chapters[currentChapterIdx];
-}
-
-function getVerseKey(bookIdx, chapterIdx, verseIdx) {
-  return `${bible[bookIdx].abbrev}-${chapterIdx + 1}-${verseIdx + 1}`;
-}
-
+/* ============ Renderização ============ */
 function renderChapter() {
   if (!bible) return;
   const book = getCurrentBook();
   const chapter = getCurrentChapter();
+  if (!chapter) return;
   bookChapterLabel.textContent = `${book.name} ${currentChapterIdx + 1}`;
 
   feed.innerHTML = '';
@@ -89,43 +194,44 @@ function renderChapter() {
     const card = document.createElement('div');
     card.className = 'verse-card';
     card.dataset.verse = vIdx;
-    card.innerHTML = `
-      <div class="verse-text">${text}</div>
-      <div class="verse-ref">— ${book.name} ${currentChapterIdx + 1}:${vIdx + 1}</div>
-    `;
+
+    const t = document.createElement('div');
+    t.className = 'verse-text';
+    t.textContent = text;
+
+    const r = document.createElement('div');
+    r.className = 'verse-ref';
+    r.textContent = `— ${book.name} ${currentChapterIdx + 1}:${vIdx + 1}`;
+
+    card.append(t, r);
     feed.appendChild(card);
   });
 
-  // Scroll to first or current
-  setTimeout(() => {
+  const target = Math.min(currentVerseIdx, chapter.length - 1);
+  currentVerseIdx = target;
+  requestAnimationFrame(() => {
     const cards = feed.querySelectorAll('.verse-card');
-    if (cards[currentVerseIdx]) {
-      cards[currentVerseIdx].scrollIntoView({ behavior: 'auto' });
-    }
+    if (cards[target]) cards[target].scrollIntoView({ behavior: 'instant', block: 'start' });
     updateLikeButton();
     updateBookmarkButton();
-  }, 50);
+  });
+}
+
+function isCurrentBookmark() {
+  return !!bookmark &&
+    bookmark.version === currentVersion &&
+    bookmark.bookIdx === currentBookIdx &&
+    bookmark.chapterIdx === currentChapterIdx &&
+    bookmark.verseIdx === currentVerseIdx;
 }
 
 function updateBookmarkButton() {
-  if (!bookmark) {
-    bookmarkBtn.classList.remove('bookmarked');
-    return;
-  }
-  const isCurrent = bookmark.version === currentVersion &&
-                    bookmark.bookIdx === currentBookIdx &&
-                    bookmark.chapterIdx === currentChapterIdx &&
-                    bookmark.verseIdx === currentVerseIdx;
-  bookmarkBtn.classList.toggle('bookmarked', isCurrent);
+  bookmarkBtn.classList.toggle('bookmarked', isCurrentBookmark());
 }
 
 function updateLikeButton() {
-  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  if (liked.has(key)) {
-    likeBtn.classList.add('liked');
-  } else {
-    likeBtn.classList.remove('liked');
-  }
+  if (!bible) { likeBtn.classList.remove('liked'); return; }
+  likeBtn.classList.toggle('liked', liked.has(getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx)));
 }
 
 function onScroll() {
@@ -133,15 +239,11 @@ function onScroll() {
   if (!cards.length) return;
   const feedRect = feed.getBoundingClientRect();
   const center = feedRect.top + feedRect.height / 2;
-  let closest = 0;
-  let minDist = Infinity;
+  let closest = 0, minDist = Infinity;
   cards.forEach((card, i) => {
     const rect = card.getBoundingClientRect();
     const dist = Math.abs(rect.top + rect.height / 2 - center);
-    if (dist < minDist) {
-      minDist = dist;
-      closest = i;
-    }
+    if (dist < minDist) { minDist = dist; closest = i; }
   });
   if (closest !== currentVerseIdx) {
     currentVerseIdx = closest;
@@ -149,57 +251,36 @@ function onScroll() {
     updateBookmarkButton();
   }
 }
-
 feed.addEventListener('scroll', onScroll);
 
+/* ============ Ações ============ */
 likeBtn.addEventListener('click', () => {
+  if (!bible) return;
   const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  if (liked.has(key)) {
-    liked.delete(key);
-  } else {
-    liked.add(key);
-  }
-  localStorage.setItem('versy_liked', JSON.stringify([...liked]));
+  if (liked.has(key)) liked.delete(key); else liked.add(key);
+  safeSet('versy_liked', [...liked]);
   updateLikeButton();
 });
 
 bookmarkBtn.addEventListener('click', () => {
-  const isCurrent = bookmark &&
-                    bookmark.version === currentVersion &&
-                    bookmark.bookIdx === currentBookIdx &&
-                    bookmark.chapterIdx === currentChapterIdx &&
-                    bookmark.verseIdx === currentVerseIdx;
-
-  if (isCurrent) {
+  if (!bible) return;
+  if (isCurrentBookmark()) {
     bookmark = null;
-    localStorage.removeItem('versy_bookmark');
+    try { localStorage.removeItem('versy_bookmark'); } catch (e) {}
   } else {
-    bookmark = {
-      version: currentVersion,
-      bookIdx: currentBookIdx,
-      chapterIdx: currentChapterIdx,
-      verseIdx: currentVerseIdx
-    };
-    localStorage.setItem('versy_bookmark', JSON.stringify(bookmark));
+    bookmark = { version: currentVersion, bookIdx: currentBookIdx, chapterIdx: currentChapterIdx, verseIdx: currentVerseIdx };
+    safeSet('versy_bookmark', bookmark);
   }
   updateBookmarkButton();
 });
 
-bookmarkJumpBtn.addEventListener('click', () => {
-  if (!bookmark) {
-    alert('Nenhum marcador definido ainda.');
-    return;
-  }
+bookmarkJumpBtn.addEventListener('click', async () => {
+  if (!bookmark) { alert('Nenhum marcador definido ainda.'); return; }
   if (bookmark.version !== currentVersion) {
     currentVersion = bookmark.version;
-    localStorage.setItem('versy_version', currentVersion);
-    loadBible().then(() => {
-      currentBookIdx = bookmark.bookIdx;
-      currentChapterIdx = bookmark.chapterIdx;
-      currentVerseIdx = bookmark.verseIdx;
-      renderChapter();
-    });
-  } else {
+    safeSet('versy_version', currentVersion);
+    await loadBible();                // loadBible já restaura a posição do marcador
+  } else if (bible) {
     currentBookIdx = bookmark.bookIdx;
     currentChapterIdx = bookmark.chapterIdx;
     currentVerseIdx = bookmark.verseIdx;
@@ -207,38 +288,38 @@ bookmarkJumpBtn.addEventListener('click', () => {
   }
 });
 
-shareBtn.addEventListener('click', () => {
+shareBtn.addEventListener('click', async () => {
+  if (!bible) return;
   const book = getCurrentBook();
-  const chapter = getCurrentChapter();
-  const text = chapter[currentVerseIdx];
+  const text = getCurrentChapter()[currentVerseIdx];
   const ref = `${book.name} ${currentChapterIdx + 1}:${currentVerseIdx + 1}`;
   const shareText = `"${text}"\n— ${ref} (${VERSIONS[currentVersion].name})`;
-  if (navigator.share) {
-    navigator.share({ text: shareText, title: ref });
-  } else {
-    navigator.clipboard.writeText(shareText).then(() => {
+  try {
+    if (navigator.share) {
+      await navigator.share({ text: shareText, title: ref });
+    } else {
+      await navigator.clipboard.writeText(shareText);
       alert('Versículo copiado!');
-    });
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;     // usuário cancelou
+    window.prompt('Copie o versículo:', shareText);
   }
 });
 
+/* ============ Seletor de livro/capítulo ============ */
 function openBookSelector() {
   if (!bible) {
-    alert('A Bíblia ainda está carregando. Tente novamente em alguns segundos.');
+    alert('A Bíblia ainda não carregou. Aguarde ou toque em "Tentar novamente".');
     return;
   }
   booksList.classList.remove('hidden');
   chaptersList.classList.add('hidden');
   selectorModal.classList.remove('hidden');
 }
-
 bookSelector.addEventListener('click', openBookSelector);
-
-document.getElementById('gridBtn').addEventListener('click', openBookSelector);
-
-closeModal.addEventListener('click', () => {
-  selectorModal.classList.add('hidden');
-});
+$('gridBtn').addEventListener('click', openBookSelector);
+closeModal.addEventListener('click', () => selectorModal.classList.add('hidden'));
 
 function setupBookSelector() {
   booksList.innerHTML = '';
@@ -246,61 +327,55 @@ function setupBookSelector() {
     const btn = document.createElement('button');
     btn.className = 'book-item';
     btn.textContent = book.name;
-    btn.onclick = () => showChapters(idx);
+    btn.addEventListener('click', () => showChapters(idx));
     booksList.appendChild(btn);
   });
 }
 
 function showChapters(bookIdx) {
-  currentBookIdx = bookIdx;
+  pendingBookIdx = bookIdx;                 // só vira o livro atual quando escolher o capítulo
   const book = bible[bookIdx];
   booksList.classList.add('hidden');
   chaptersList.classList.remove('hidden');
   chaptersList.innerHTML = '';
 
-  // Botão voltar
   const backBtn = document.createElement('button');
   backBtn.className = 'book-item';
   backBtn.textContent = '← Voltar aos livros';
   backBtn.style.gridColumn = '1 / -1';
-  backBtn.onclick = () => {
+  backBtn.addEventListener('click', () => {
     booksList.classList.remove('hidden');
     chaptersList.classList.add('hidden');
-  };
+  });
   chaptersList.appendChild(backBtn);
 
   book.chapters.forEach((_, cIdx) => {
     const btn = document.createElement('button');
     btn.className = 'chapter-item';
     btn.textContent = cIdx + 1;
-    btn.onclick = () => {
+    btn.addEventListener('click', () => {
+      currentBookIdx = pendingBookIdx;
       currentChapterIdx = cIdx;
       currentVerseIdx = 0;
       selectorModal.classList.add('hidden');
       booksList.classList.remove('hidden');
       chaptersList.classList.add('hidden');
       renderChapter();
-    };
+    });
     chaptersList.appendChild(btn);
   });
 }
 
-const notasBtn = document.getElementById('notasBtn');
-const notasModal = document.getElementById('notasModal');
-const closeNotas = document.getElementById('closeNotas');
-const settingsModal = document.getElementById('settingsModal');
-const closeSettings = document.getElementById('closeSettings');
-const themeBtn = document.getElementById('themeBtn');
-
-// Theme and font size
+/* ============ Tema e fonte ============ */
 let currentTheme = localStorage.getItem('versy_theme') || 'dark';
-let fontSizeIndex = parseInt(localStorage.getItem('versy_fontSize') || '1'); // 0 small, 1 medium, 2 large
+let fontSizeIndex = parseInt(localStorage.getItem('versy_fontSize') || '1', 10);
 const fontSizes = [22, 28, 36];
 const fontLabels = ['Pequeno', 'Médio', 'Grande'];
+if (!(fontSizeIndex >= 0 && fontSizeIndex < fontSizes.length)) fontSizeIndex = 1;
 
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('versy_theme', theme);
+  safeSet('versy_theme', theme);
   currentTheme = theme;
   document.querySelectorAll('.theme-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.theme === theme);
@@ -309,84 +384,80 @@ function applyTheme(theme) {
 
 function applyFontSize() {
   document.documentElement.style.setProperty('--verse-size', fontSizes[fontSizeIndex] + 'px');
-  document.getElementById('fontSizeLabel').textContent = fontLabels[fontSizeIndex];
-  localStorage.setItem('versy_fontSize', fontSizeIndex);
+  $('fontSizeLabel').textContent = fontLabels[fontSizeIndex];
+  safeSet('versy_fontSize', String(fontSizeIndex));
 }
 
 applyTheme(currentTheme);
 applyFontSize();
 
-notasBtn.addEventListener('click', () => {
-  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  notesArea.value = notes[key] || '';
-  notasModal.classList.remove('hidden');
-});
-
-closeNotas.addEventListener('click', () => {
-  notasModal.classList.add('hidden');
-});
-
-saveNotes.addEventListener('click', () => {
-  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  notes[key] = notesArea.value;
-  localStorage.setItem('versy_notes', JSON.stringify(notes));
-  notasModal.classList.add('hidden');
-});
-
-themeBtn.addEventListener('click', () => {
-  settingsModal.classList.remove('hidden');
-});
-
-closeSettings.addEventListener('click', () => {
-  settingsModal.classList.add('hidden');
-});
+const openSettings = () => settingsModal.classList.remove('hidden');
+themeBtn.addEventListener('click', openSettings);
+profileBtn.addEventListener('click', openSettings);
+closeSettings.addEventListener('click', () => settingsModal.classList.add('hidden'));
 
 document.querySelectorAll('.theme-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    applyTheme(btn.dataset.theme);
-  });
+  btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
 });
 
 document.querySelectorAll('.version-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const newVersion = btn.dataset.version;
-    if (newVersion !== currentVersion) {
+    if (newVersion !== currentVersion || !bible) {
       currentVersion = newVersion;
-      localStorage.setItem('versy_version', currentVersion);
+      safeSet('versy_version', currentVersion);
       currentBookIdx = 0;
       currentChapterIdx = 0;
       currentVerseIdx = 0;
+      updateVersionUI();
       loadBible();
     }
   });
 });
 
-document.getElementById('fontSmaller').addEventListener('click', () => {
-  if (fontSizeIndex > 0) {
-    fontSizeIndex--;
-    applyFontSize();
-  }
+$('fontSmaller').addEventListener('click', () => {
+  if (fontSizeIndex > 0) { fontSizeIndex--; applyFontSize(); }
+});
+$('fontLarger').addEventListener('click', () => {
+  if (fontSizeIndex < fontSizes.length - 1) { fontSizeIndex++; applyFontSize(); }
 });
 
-document.getElementById('fontLarger').addEventListener('click', () => {
-  if (fontSizeIndex < fontSizes.length - 1) {
-    fontSizeIndex++;
-    applyFontSize();
-  }
+/* ============ Notas ============ */
+notasBtn.addEventListener('click', () => {
+  if (!bible) return;
+  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+  notesArea.value = notes[key] || '';
+  notasModal.classList.remove('hidden');
+});
+closeNotas.addEventListener('click', () => notasModal.classList.add('hidden'));
+saveNotes.addEventListener('click', () => {
+  if (!bible) return;
+  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+  if (notesArea.value.trim()) notes[key] = notesArea.value; else delete notes[key];
+  safeSet('versy_notes', notes);
+  notasModal.classList.add('hidden');
 });
 
-// Load on start
-console.log('Iniciando carregamento da Bíblia...');
-loadBible();
+// Fechar modais ao tocar no fundo escuro
+document.querySelectorAll('.modal').forEach(modal => {
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+});
 
-// Keyboard navigation for desktop
+/* ============ Teclado (desktop) ============ */
 document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || document.querySelector('.modal:not(.hidden)')) return;
   const cards = feed.querySelectorAll('.verse-card');
   if (e.key === 'ArrowDown' && currentVerseIdx < cards.length - 1) {
-    currentVerseIdx++;
-    cards[currentVerseIdx].scrollIntoView({ behavior: 'smooth' });
+    e.preventDefault();
+    cards[currentVerseIdx + 1].scrollIntoView({ behavior: 'smooth' });
   } else if (e.key === 'ArrowUp' && currentVerseIdx > 0) {
-    currentVerseIdx--;
-    cards[currentVerseIdx].scrollIntoView({ behavior: 'smooth' });
+    e.preventDefault();
+    cards[currentVerseIdx - 1].scrollIntoView({ behavior: 'smooth' });
   }
 });
+
+/* ============ Início ============ */
+updateVersionUI();
+loadBible();
