@@ -21,8 +21,10 @@ O app é 100% estático (HTML + CSS + JS). Funciona offline após o primeiro car
 - Navegação por livro e capítulo
 - Curtir versículos (coração) — salvo no localStorage
 - Compartilhar (Web Share API ou copiar)
-- Botão **Explicar** com anotações pessoais
-- Tema escuro fiel ao screenshot do Versy
+- Botão **Notas** com anotações pessoais
+- Tema claro e escuro
+- Ajuste de tamanho da fonte (Pequeno / Médio / Grande)
+- Fonte do sistema (San Francisco no iOS)
 - Interface mobile-first
 
 ## Copyright

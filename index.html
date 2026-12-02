@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Versy - Leitura Bíblica</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
   <div id="app">
@@ -23,12 +21,7 @@
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
-      <button class="icon-btn" id="premiumBtn" aria-label="Premium">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z"></path>
-          <path d="M3 20h18"></path>
-        </svg>
-      </button>
+      <div style="width: 44px;"></div> <!-- espaço para equilibrar o header -->
     </header>
 
     <main id="feed" class="feed"></main>
@@ -57,11 +50,11 @@
           <rect x="3" y="14" width="7" height="7"></rect>
         </svg>
       </button>
-      <button class="explicar-btn" id="explicarBtn">
+      <button class="notas-btn" id="notasBtn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
         </svg>
-        Explicar
+        Notas
       </button>
       <button class="icon-btn" id="themeBtn" aria-label="Tema">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -86,16 +79,41 @@
       </div>
     </div>
 
-    <!-- Explicar modal -->
-    <div id="explicarModal" class="modal hidden">
+    <!-- Notas modal -->
+    <div id="notasModal" class="modal hidden">
       <div class="modal-content">
         <div class="modal-header">
-          <h2>Explicar</h2>
-          <button id="closeExplicar" class="close-btn">&times;</button>
+          <h2>Notas</h2>
+          <button id="closeNotas" class="close-btn">&times;</button>
         </div>
-        <p id="explicarText">Espaço para notas, comentários ou explicações do versículo. Em breve integração com IA ou comentários bíblicos.</p>
+        <p>Anotações pessoais sobre o versículo.</p>
         <textarea id="notesArea" placeholder="Suas anotações pessoais..."></textarea>
         <button id="saveNotes" class="primary-btn">Salvar nota</button>
+      </div>
+    </div>
+
+    <!-- Configurações (tema e fonte) -->
+    <div id="settingsModal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Configurações</h2>
+          <button id="closeSettings" class="close-btn">&times;</button>
+        </div>
+        <div class="settings-section">
+          <h3>Tema</h3>
+          <div class="theme-options">
+            <button class="theme-btn" data-theme="dark">Escuro</button>
+            <button class="theme-btn" data-theme="light">Claro</button>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h3>Tamanho da fonte</h3>
+          <div class="font-size-controls">
+            <button id="fontSmaller">A-</button>
+            <span id="fontSizeLabel">Médio</span>
+            <button id="fontLarger">A+</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

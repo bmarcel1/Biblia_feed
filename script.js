@@ -16,9 +16,6 @@ const chaptersList = document.getElementById('chaptersList');
 const closeModal = document.getElementById('closeModal');
 const likeBtn = document.getElementById('likeBtn');
 const shareBtn = document.getElementById('shareBtn');
-const explicarBtn = document.getElementById('explicarBtn');
-const explicarModal = document.getElementById('explicarModal');
-const closeExplicar = document.getElementById('closeExplicar');
 const notesArea = document.getElementById('notesArea');
 const saveNotes = document.getElementById('saveNotes');
 
@@ -177,21 +174,80 @@ closeModal.addEventListener('click', () => {
   selectorModal.classList.add('hidden');
 });
 
-explicarBtn.addEventListener('click', () => {
+const notasBtn = document.getElementById('notasBtn');
+const notasModal = document.getElementById('notasModal');
+const closeNotas = document.getElementById('closeNotas');
+const settingsModal = document.getElementById('settingsModal');
+const closeSettings = document.getElementById('closeSettings');
+const themeBtn = document.getElementById('themeBtn');
+
+// Theme and font size
+let currentTheme = localStorage.getItem('versy_theme') || 'dark';
+let fontSizeIndex = parseInt(localStorage.getItem('versy_fontSize') || '1'); // 0 small, 1 medium, 2 large
+const fontSizes = [22, 28, 36];
+const fontLabels = ['Pequeno', 'Médio', 'Grande'];
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('versy_theme', theme);
+  currentTheme = theme;
+  document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.theme === theme);
+  });
+}
+
+function applyFontSize() {
+  document.documentElement.style.setProperty('--verse-size', fontSizes[fontSizeIndex] + 'px');
+  document.getElementById('fontSizeLabel').textContent = fontLabels[fontSizeIndex];
+  localStorage.setItem('versy_fontSize', fontSizeIndex);
+}
+
+applyTheme(currentTheme);
+applyFontSize();
+
+notasBtn.addEventListener('click', () => {
   const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
   notesArea.value = notes[key] || '';
-  explicarModal.classList.remove('hidden');
+  notasModal.classList.remove('hidden');
 });
 
-closeExplicar.addEventListener('click', () => {
-  explicarModal.classList.add('hidden');
+closeNotas.addEventListener('click', () => {
+  notasModal.classList.add('hidden');
 });
 
 saveNotes.addEventListener('click', () => {
   const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
   notes[key] = notesArea.value;
   localStorage.setItem('versy_notes', JSON.stringify(notes));
-  explicarModal.classList.add('hidden');
+  notasModal.classList.add('hidden');
+});
+
+themeBtn.addEventListener('click', () => {
+  settingsModal.classList.remove('hidden');
+});
+
+closeSettings.addEventListener('click', () => {
+  settingsModal.classList.add('hidden');
+});
+
+document.querySelectorAll('.theme-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    applyTheme(btn.dataset.theme);
+  });
+});
+
+document.getElementById('fontSmaller').addEventListener('click', () => {
+  if (fontSizeIndex > 0) {
+    fontSizeIndex--;
+    applyFontSize();
+  }
+});
+
+document.getElementById('fontLarger').addEventListener('click', () => {
+  if (fontSizeIndex < fontSizes.length - 1) {
+    fontSizeIndex++;
+    applyFontSize();
+  }
 });
 
 // Grid button opens book selector
@@ -199,11 +255,6 @@ document.getElementById('gridBtn').addEventListener('click', () => {
   booksList.classList.remove('hidden');
   chaptersList.classList.add('hidden');
   selectorModal.classList.remove('hidden');
-});
-
-// Theme button - simple toggle or placeholder
-document.getElementById('themeBtn').addEventListener('click', () => {
-  alert('Tema claro em breve. Atualmente otimizado para o modo escuro, como no Versy.');
 });
 
 // Load on start
