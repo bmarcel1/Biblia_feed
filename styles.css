@@ -189,8 +189,12 @@ footer {
   justify-content: center;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .modal.hidden {
-  display: none;
+  display: none !important;
 }
 
 .modal-content {

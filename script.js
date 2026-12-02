@@ -131,6 +131,24 @@ shareBtn.addEventListener('click', () => {
   }
 });
 
+function openBookSelector() {
+  if (!bible) {
+    alert('A Bíblia ainda está carregando. Tente novamente em alguns segundos.');
+    return;
+  }
+  booksList.classList.remove('hidden');
+  chaptersList.classList.add('hidden');
+  selectorModal.classList.remove('hidden');
+}
+
+bookSelector.addEventListener('click', openBookSelector);
+
+document.getElementById('gridBtn').addEventListener('click', openBookSelector);
+
+closeModal.addEventListener('click', () => {
+  selectorModal.classList.add('hidden');
+});
+
 function setupBookSelector() {
   booksList.innerHTML = '';
   bible.forEach((book, idx) => {
@@ -148,6 +166,18 @@ function showChapters(bookIdx) {
   booksList.classList.add('hidden');
   chaptersList.classList.remove('hidden');
   chaptersList.innerHTML = '';
+
+  // Botão voltar
+  const backBtn = document.createElement('button');
+  backBtn.className = 'book-item';
+  backBtn.textContent = '← Voltar aos livros';
+  backBtn.style.gridColumn = '1 / -1';
+  backBtn.onclick = () => {
+    booksList.classList.remove('hidden');
+    chaptersList.classList.add('hidden');
+  };
+  chaptersList.appendChild(backBtn);
+
   book.chapters.forEach((_, cIdx) => {
     const btn = document.createElement('button');
     btn.className = 'chapter-item';
@@ -163,16 +193,6 @@ function showChapters(bookIdx) {
     chaptersList.appendChild(btn);
   });
 }
-
-bookSelector.addEventListener('click', () => {
-  booksList.classList.remove('hidden');
-  chaptersList.classList.add('hidden');
-  selectorModal.classList.remove('hidden');
-});
-
-closeModal.addEventListener('click', () => {
-  selectorModal.classList.add('hidden');
-});
 
 const notasBtn = document.getElementById('notasBtn');
 const notasModal = document.getElementById('notasModal');
@@ -248,13 +268,6 @@ document.getElementById('fontLarger').addEventListener('click', () => {
     fontSizeIndex++;
     applyFontSize();
   }
-});
-
-// Grid button opens book selector
-document.getElementById('gridBtn').addEventListener('click', () => {
-  booksList.classList.remove('hidden');
-  chaptersList.classList.add('hidden');
-  selectorModal.classList.remove('hidden');
 });
 
 // Load on start
