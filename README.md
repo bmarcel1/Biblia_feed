@@ -1,6 +1,6 @@
-# Versy Web - Leitura Bíblica estilo Feed
+# Biblegram - Leitura Bíblica estilo Feed
 
-App web inspirado no **Versy** (feed de versículos bíblicos com curtidas e salvamentos).
+App web de leitura bíblica estilo feed (com curtidas, salvamentos e notas).
 
 ## Versão
 
