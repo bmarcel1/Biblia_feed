@@ -501,12 +501,12 @@ textarea {
 
 .font-select {
   width: 100%;
-  padding: 12px;
+  padding: 14px 16px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 12px;
   color: var(--text);
-  font-size: 15px;
+  font-size: 17px;
   margin-top: 4px;
 }
 
@@ -563,32 +563,37 @@ textarea {
 }
 
 .filter-result-ref {
-  font-size: 13px;
+  font-size: 16px;
   color: var(--accent);
   font-weight: 600;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .filter-result-text {
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 18px;
+  line-height: 1.5;
   color: var(--text);
 }
 
 .filter-result-tags {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-muted);
+  margin-top: 10px;
+}
+
+#tagInput, #filterCategory, #searchQuery {
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  font-size: 18px;
+  font-family: inherit;
   margin-top: 8px;
 }
 
-#tagInput, #filterCategory {
-  width: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  color: var(--text);
-  font-size: 16px;
-  font-family: inherit;
-  margin-top: 8px;
+#searchQuery {
+  font-size: 20px;
+  padding: 18px 20px;
 }
