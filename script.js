@@ -361,9 +361,34 @@ function appendChapter(bookIdx, chapterIdx) {
   loadedChapters.add(key);
 
   const chapter = book.chapters[chapterIdx];
+  const fragment = document.createDocumentFragment();
   chapter.forEach((text, vIdx) => {
-    feed.appendChild(createVerseCard(bookIdx, chapterIdx, vIdx, text));
+    fragment.appendChild(createVerseCard(bookIdx, chapterIdx, vIdx, text));
   });
+  feed.appendChild(fragment);
+  return true;
+}
+
+function prependChapter(bookIdx, chapterIdx) {
+  if (!bible || bookIdx < 0 || bookIdx >= bible.length) return false;
+  const book = bible[bookIdx];
+  if (chapterIdx < 0 || chapterIdx >= book.chapters.length) return false;
+
+  const key = `${bookIdx}-${chapterIdx}`;
+  if (loadedChapters.has(key)) return false;
+  loadedChapters.add(key);
+
+  const chapter = book.chapters[chapterIdx];
+  const fragment = document.createDocumentFragment();
+  chapter.forEach((text, vIdx) => {
+    fragment.appendChild(createVerseCard(bookIdx, chapterIdx, vIdx, text));
+  });
+
+  const oldScrollHeight = feed.scrollHeight;
+  const oldScrollTop = feed.scrollTop;
+  feed.insertBefore(fragment, feed.firstChild);
+  // Mantém a posição visual ao adicionar conteúdo acima
+  feed.scrollTop = oldScrollTop + (feed.scrollHeight - oldScrollHeight);
   return true;
 }
 
@@ -378,11 +403,30 @@ function getNextChapter(bookIdx, chapterIdx) {
   return null;
 }
 
+function getPrevChapter(bookIdx, chapterIdx) {
+  if (chapterIdx > 0) {
+    return { bookIdx, chapterIdx: chapterIdx - 1 };
+  }
+  if (bookIdx > 0) {
+    const prevBook = bible[bookIdx - 1];
+    return { bookIdx: bookIdx - 1, chapterIdx: prevBook.chapters.length - 1 };
+  }
+  return null;
+}
+
 function preloadNextChapters(fromBook, fromChapter, count = 2) {
   let next = getNextChapter(fromBook, fromChapter);
   for (let i = 0; i < count && next; i++) {
     appendChapter(next.bookIdx, next.chapterIdx);
     next = getNextChapter(next.bookIdx, next.chapterIdx);
+  }
+}
+
+function preloadPrevChapters(fromBook, fromChapter, count = 2) {
+  let prev = getPrevChapter(fromBook, fromChapter);
+  for (let i = 0; i < count && prev; i++) {
+    prependChapter(prev.bookIdx, prev.chapterIdx);
+    prev = getPrevChapter(prev.bookIdx, prev.chapterIdx);
   }
 }
 
@@ -397,6 +441,7 @@ function renderChapter() {
   loadedChapters.clear();
 
   appendChapter(currentBookIdx, currentChapterIdx);
+  preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
   preloadNextChapters(currentBookIdx, currentChapterIdx, 3);
 
   const target = Math.min(currentVerseIdx, chapter.length - 1);
@@ -464,9 +509,24 @@ function onScroll() {
       const next = getNextChapter(lastBook, lastChapter);
       if (next) {
         appendChapter(next.bookIdx, next.chapterIdx);
-        // Pré-carrega mais um para fluidez
         const after = getNextChapter(next.bookIdx, next.chapterIdx);
         if (after) appendChapter(after.bookIdx, after.chapterIdx);
+      }
+    }
+  }
+
+  // Se o primeiro card está próximo do topo, carrega o capítulo anterior
+  const firstCard = cards[0];
+  if (firstCard) {
+    const firstRect = firstCard.getBoundingClientRect();
+    if (firstRect.top > feedRect.top - feedRect.height) {
+      const firstBook = parseInt(firstCard.dataset.book, 10);
+      const firstChapter = parseInt(firstCard.dataset.chapter, 10);
+      const prev = getPrevChapter(firstBook, firstChapter);
+      if (prev) {
+        prependChapter(prev.bookIdx, prev.chapterIdx);
+        const before = getPrevChapter(prev.bookIdx, prev.chapterIdx);
+        if (before) prependChapter(before.bookIdx, before.chapterIdx);
       }
     }
   }
@@ -868,6 +928,108 @@ searchFilterBtn.addEventListener('click', () => {
     });
     filterResults.appendChild(item);
   });
+});
+
+/* ============ Pesquisa de versículos ============ */
+const searchModal = $('searchModal');
+const closeSearch = $('closeSearch');
+const searchBtn = $('searchBtn');
+const searchBookSelect = $('searchBookSelect');
+const searchQuery = $('searchQuery');
+const doSearchBtn = $('doSearchBtn');
+const searchResults = $('searchResults');
+
+function populateSearchBooks() {
+  searchBookSelect.innerHTML = '<option value="">Todos os livros</option>';
+  if (!bible) return;
+  bible.forEach((book, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = book.name;
+    searchBookSelect.appendChild(opt);
+  });
+}
+
+searchBtn.addEventListener('click', () => {
+  if (!bible) {
+    alert('Aguarde a Bíblia carregar.');
+    return;
+  }
+  populateSearchBooks();
+  searchResults.innerHTML = '';
+  searchQuery.value = '';
+  searchModal.classList.remove('hidden');
+  searchQuery.focus();
+});
+
+closeSearch.addEventListener('click', () => searchModal.classList.add('hidden'));
+
+doSearchBtn.addEventListener('click', () => {
+  if (!bible) return;
+  const query = searchQuery.value.trim().toLowerCase();
+  if (!query || query.length < 2) {
+    searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);">Digite pelo menos 2 letras para pesquisar.</p>';
+    return;
+  }
+
+  const bookFilter = searchBookSelect.value;
+  const results = [];
+  const maxResults = 50;
+
+  for (let bIdx = 0; bIdx < bible.length && results.length < maxResults; bIdx++) {
+    if (bookFilter !== '' && parseInt(bookFilter, 10) !== bIdx) continue;
+    const book = bible[bIdx];
+    book.chapters.forEach((chapter, cIdx) => {
+      if (results.length >= maxResults) return;
+      chapter.forEach((text, vIdx) => {
+        if (results.length >= maxResults) return;
+        if (text.toLowerCase().includes(query)) {
+          results.push({
+            bookIdx: bIdx,
+            chapterIdx: cIdx,
+            verseIdx: vIdx,
+            text: text,
+            ref: `${book.name} ${cIdx + 1}:${vIdx + 1}`
+          });
+        }
+      });
+    });
+  }
+
+  searchResults.innerHTML = '';
+  if (!results.length) {
+    searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo encontrado.</p>';
+    return;
+  }
+
+  results.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'filter-result-item';
+    // Destaca o termo buscado
+    const highlighted = r.text.replace(
+      new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'),
+      '<mark style="background:#e8d5b7;color:#111;padding:0 2px;border-radius:3px;">$1</mark>'
+    );
+    item.innerHTML = `
+      <div class="filter-result-ref">${r.ref}</div>
+      <div class="filter-result-text">${highlighted}</div>
+    `;
+    item.addEventListener('click', () => {
+      currentBookIdx = r.bookIdx;
+      currentChapterIdx = r.chapterIdx;
+      currentVerseIdx = r.verseIdx;
+      searchModal.classList.add('hidden');
+      renderChapter();
+    });
+    searchResults.appendChild(item);
+  });
+
+  if (results.length >= maxResults) {
+    const note = document.createElement('p');
+    note.style.cssText = 'text-align:center;color:var(--text-muted);font-size:13px;padding:12px;';
+    note.textContent = 'Mostrando os primeiros 50 resultados. Refine a busca para ver mais.';
+    searchResults.appendChild(note);
+  }
 });
 
 // Fechar modais ao tocar no fundo escuro
