@@ -456,7 +456,6 @@ function renderChapter() {
 
   requestAnimationFrame(() => {
     const cards = feed.querySelectorAll('.verse-card');
-    // Encontra o card correspondente ao versículo alvo
     let targetCard = null;
     for (const card of cards) {
       if (parseInt(card.dataset.book, 10) === currentBookIdx &&
@@ -466,8 +465,15 @@ function renderChapter() {
         break;
       }
     }
-    if (targetCard) targetCard.scrollIntoView({ behavior: 'instant', block: 'start' });
-    updatePositionFromCard(targetCard || cards[0]);
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'instant', block: 'start' });
+      updatePositionFromCard(targetCard);
+    } else if (cards[0]) {
+      updatePositionFromCard(cards[0]);
+    }
+    // Garante que o cabeçalho reflita a posição atual
+    const book = bible[currentBookIdx];
+    if (book) bookChapterLabel.textContent = `${book.name} ${currentChapterIdx + 1}`;
     updateLikeButton();
     updateBookmarkButton();
   });
@@ -478,11 +484,13 @@ function updatePositionFromCard(card) {
   const b = parseInt(card.dataset.book, 10);
   const c = parseInt(card.dataset.chapter, 10);
   const v = parseInt(card.dataset.verse, 10);
-  if (b !== currentBookIdx || c !== currentChapterIdx || v !== currentVerseIdx) {
-    currentBookIdx = b;
-    currentChapterIdx = c;
-    currentVerseIdx = v;
-    const book = bible[b];
+  if (isNaN(b) || isNaN(c) || isNaN(v)) return;
+
+  currentBookIdx = b;
+  currentChapterIdx = c;
+  currentVerseIdx = v;
+  const book = bible[b];
+  if (book) {
     bookChapterLabel.textContent = `${book.name} ${c + 1}`;
   }
 }
@@ -631,6 +639,80 @@ bookmarkJumpBtn.addEventListener('click', () => {
 });
 
 closeBookmarks.addEventListener('click', () => bookmarksModal.classList.add('hidden'));
+
+/* ============ Lista de curtidas ============ */
+const likesModal = $('likesModal');
+const closeLikes = $('closeLikes');
+const likesList = $('likesList');
+const likesBtn = $('likesBtn');
+
+function renderLikesList() {
+  likesList.innerHTML = '';
+  if (!liked.size) {
+    likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo curtido ainda.</p>';
+    return;
+  }
+
+  const results = [];
+  liked.forEach(key => {
+    // key format: abbrev-chapter-verse
+    const parts = key.split('-');
+    if (parts.length < 3) return;
+    const verseNum = parseInt(parts.pop(), 10);
+    const chapterNum = parseInt(parts.pop(), 10);
+    const abbrev = parts.join('-');
+
+    let bookIdx = -1;
+    for (let i = 0; i < bible.length; i++) {
+      if (bible[i].abbrev === abbrev) { bookIdx = i; break; }
+    }
+    if (bookIdx === -1) return;
+
+    const chapter = bible[bookIdx].chapters[chapterNum - 1];
+    if (!chapter || !chapter[verseNum - 1]) return;
+
+    results.push({
+      bookIdx,
+      chapterIdx: chapterNum - 1,
+      verseIdx: verseNum - 1,
+      text: chapter[verseNum - 1],
+      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`
+    });
+  });
+
+  if (!results.length) {
+    likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo curtido encontrado nesta versão.</p>';
+    return;
+  }
+
+  results.reverse().forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'filter-result-item';
+    item.innerHTML = `
+      <div class="filter-result-ref">${r.ref}</div>
+      <div class="filter-result-text">${r.text}</div>
+    `;
+    item.addEventListener('click', () => {
+      currentBookIdx = r.bookIdx;
+      currentChapterIdx = r.chapterIdx;
+      currentVerseIdx = r.verseIdx;
+      likesModal.classList.add('hidden');
+      renderChapter();
+    });
+    likesList.appendChild(item);
+  });
+}
+
+likesBtn.addEventListener('click', () => {
+  if (!bible) {
+    alert('Aguarde a Bíblia carregar.');
+    return;
+  }
+  renderLikesList();
+  likesModal.classList.remove('hidden');
+});
+
+closeLikes.addEventListener('click', () => likesModal.classList.add('hidden'));
 
 shareBtn.addEventListener('click', async () => {
   if (!bible) return;

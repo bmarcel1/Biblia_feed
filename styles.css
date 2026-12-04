@@ -173,10 +173,11 @@ footer {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 6px 16px 10px;
+  padding: 8px 12px 8px;
   background: var(--bg);
   border-top: 1px solid var(--border);
   z-index: 10;
+  position: relative;
 }
 
 .notas-btn {
