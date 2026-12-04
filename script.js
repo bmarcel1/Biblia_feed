@@ -123,7 +123,10 @@ function showApp() {
   authScreen.classList.add('hidden');
   appEl.classList.remove('hidden');
   updateVersionUI();
-  if (!bible) loadBible();
+  loadUserData().then(() => {
+    if (!bible) loadBible();
+    else updateLikeButton();
+  });
 }
 
 function showAuth() {
@@ -226,12 +229,69 @@ if (supabaseClient) {
       currentUser = session.user;
       showApp();
     } else if (event === 'SIGNED_OUT') {
+      currentUser = null;
       showAuth();
     }
   });
 }
 
-/* ============ Carregamento ============ */
+/* ============ Sincronização com perfil do usuário (Supabase) ============ */
+async function loadUserData() {
+  if (!supabaseClient || !currentUser) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from('user_data')
+      .select('*')
+      .eq('user_id', currentUser.id)
+      .single();
+    if (error && error.code !== 'PGRST116') {
+      console.warn('Erro ao carregar dados do usuário:', error.message);
+      return;
+    }
+    if (data) {
+      if (data.likes) liked = new Set(data.likes);
+      if (data.notes) notes = data.notes;
+      if (data.categories) categories = data.categories;
+      if (data.bookmarks) bookmarks = data.bookmarks;
+      // Atualiza localStorage como cache
+      safeSet('versy_liked', [...liked]);
+      safeSet('versy_notes', notes);
+      safeSet('versy_categories', categories);
+      safeSet('versy_bookmarks', bookmarks);
+    }
+  } catch (e) {
+    console.warn('Falha ao sincronizar dados:', e);
+  }
+}
+
+async function saveUserData() {
+  if (!supabaseClient || !currentUser) return;
+  try {
+    const payload = {
+      user_id: currentUser.id,
+      likes: [...liked],
+      notes,
+      categories,
+      bookmarks,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabaseClient
+      .from('user_data')
+      .upsert(payload, { onConflict: 'user_id' });
+    if (error) console.warn('Erro ao salvar dados do usuário:', error.message);
+  } catch (e) {
+    console.warn('Falha ao salvar dados:', e);
+  }
+}
+
+// Envolve as funções de salvamento local para também sincronizar
+const originalSafeSet = safeSet;
+safeSet = function(key, value) {
+  originalSafeSet(key, value);
+  if (['versy_liked', 'versy_notes', 'versy_categories', 'versy_bookmarks'].includes(key)) {
+    saveUserData();
+  }
+};
 function normalizeBible(data) {
   if (!Array.isArray(data) || data.length < 60) throw new Error('Formato inesperado');
   return data.map((b, i) => {

@@ -140,7 +140,7 @@ header {
 
 .verse-actions {
   position: absolute;
-  bottom: 70px;
+  bottom: 100px;
   left: 0;
   right: 0;
   display: flex;
@@ -173,11 +173,11 @@ footer {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 8px 12px 8px;
+  padding: 12px 12px;
+  padding-bottom: max(20px, env(safe-area-inset-bottom, 20px));
   background: var(--bg);
   border-top: 1px solid var(--border);
   z-index: 10;
-  position: relative;
 }
 
 .notas-btn {
