@@ -502,7 +502,7 @@ function preloadPrevChapters(fromBook, fromChapter, count = 2) {
   }
 }
 
-function renderChapter() {
+function renderChapter(forceJump = false) {
   if (!bible) return;
   const book = getCurrentBook();
   const chapter = getCurrentChapter();
@@ -512,8 +512,13 @@ function renderChapter() {
   feed.innerHTML = '';
   loadedChapters.clear();
 
+  // Primeiro adiciona o capítulo alvo
   appendChapter(currentBookIdx, currentChapterIdx);
-  preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
+
+  // Só pré-carrega anteriores se não for um salto direto (para não deslocar o scroll)
+  if (!forceJump) {
+    preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
+  }
   preloadNextChapters(currentBookIdx, currentChapterIdx, 3);
 
   const target = Math.min(currentVerseIdx, chapter.length - 1);
@@ -541,6 +546,13 @@ function renderChapter() {
     if (book) bookChapterLabel.textContent = `${book.name} ${currentChapterIdx + 1}`;
     updateLikeButton();
     updateBookmarkButton();
+
+    // Depois do salto, carrega capítulos anteriores sem deslocar
+    if (forceJump) {
+      setTimeout(() => {
+        preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
+      }, 100);
+    }
   });
 }
 
@@ -739,7 +751,9 @@ function renderBookmarksList() {
       currentChapterIdx = r.chapterIdx;
       currentVerseIdx = r.verseIdx;
       bookmarksModal.classList.add('hidden');
-      renderChapter();
+      const book = bible[r.bookIdx];
+      if (book) bookChapterLabel.textContent = `${book.name} ${r.chapterIdx + 1}`;
+      renderChapter(true);
     });
     bookmarksList.appendChild(item);
   });
@@ -764,6 +778,10 @@ const likesBtn = $('likesBtn');
 
 function renderLikesList() {
   likesList.innerHTML = '';
+  if (!bible) {
+    likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Aguarde a Bíblia carregar.</p>';
+    return;
+  }
   if (!liked.size) {
     likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo curtido ainda.</p>';
     return;
@@ -785,14 +803,15 @@ function renderLikesList() {
     if (bookIdx === -1) return;
 
     const chapter = bible[bookIdx].chapters[chapterNum - 1];
-    if (!chapter || !chapter[verseNum - 1]) return;
+    if (!chapter || verseNum < 1 || verseNum > chapter.length) return;
 
     results.push({
       bookIdx,
       chapterIdx: chapterNum - 1,
       verseIdx: verseNum - 1,
       text: chapter[verseNum - 1],
-      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`
+      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`,
+      key
     });
   });
 
@@ -813,7 +832,9 @@ function renderLikesList() {
       currentChapterIdx = r.chapterIdx;
       currentVerseIdx = r.verseIdx;
       likesModal.classList.add('hidden');
-      renderChapter();
+      const book = bible[r.bookIdx];
+      if (book) bookChapterLabel.textContent = `${book.name} ${r.chapterIdx + 1}`;
+      renderChapter(true);
     });
     likesList.appendChild(item);
   });
@@ -902,7 +923,7 @@ function showChapters(bookIdx) {
       selectorModal.classList.add('hidden');
       booksList.classList.remove('hidden');
       chaptersList.classList.add('hidden');
-      renderChapter();
+      renderChapter(true);
     });
     chaptersList.appendChild(btn);
   });
@@ -1166,7 +1187,7 @@ searchFilterBtn.addEventListener('click', () => {
       currentChapterIdx = r.chapterIdx;
       currentVerseIdx = r.verseIdx;
       filterModal.classList.add('hidden');
-      renderChapter();
+      renderChapter(true);
     });
     filterResults.appendChild(item);
   });
@@ -1261,7 +1282,7 @@ doSearchBtn.addEventListener('click', () => {
       currentChapterIdx = r.chapterIdx;
       currentVerseIdx = r.verseIdx;
       searchModal.classList.add('hidden');
-      renderChapter();
+      renderChapter(true);
     });
     searchResults.appendChild(item);
   });
