@@ -32,9 +32,10 @@ Fluxo:
 
 - Feed vertical estilo Instagram/TikTok de versículos
 - Navegação por livro e capítulo
-- Curtir versículos (coração) — salvo no localStorage
+- Curtir versículos (coração) e marcadores — salvos no aparelho e sincronizados com a conta (Supabase)
 - Compartilhar (Web Share API ou copiar)
 - Botão **Notas** com anotações pessoais
+- **Categorias com #** em cada versículo e busca por `#tag` (na lupa do topo ou no botão # do menu inferior)
 - Suporte a **NVI** e **AA**
 - Tema claro, escuro e **Kindle** (fundo amarelo/sepia)
 - Ajuste de tamanho da fonte

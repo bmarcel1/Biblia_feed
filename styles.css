@@ -105,7 +105,8 @@ header {
   flex: 1;
   overflow-y: auto;
   scroll-snap-type: y mandatory;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;   /* "smooth" fazia os saltos para versículos pararem no lugar errado */
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -448,6 +449,8 @@ textarea {
   display: block;
   box-shadow: 0 4px 16px rgba(0,0,0,0.15);
 }
+
+.auth-box h1 {
   font-size: 32px;
   margin-bottom: 4px;
   letter-spacing: -0.5px;
@@ -605,3 +608,9 @@ textarea {
   font-size: 20px;
   padding: 18px 20px;
 }
+
+/* Categorias (#) sugeridas na busca */
+.tag-suggestions { margin-top: 12px; }
+.tag-chip { border: none; cursor: pointer; font-family: inherit; }
+.tag-chip:active { opacity: .7; }
+.search-mark { background: #e8d5b7; color: #111; padding: 0 2px; border-radius: 3px; }

@@ -152,8 +152,8 @@ async function checkSession() {
   }
 }
 
-toggleAuthMode.addEventListener('click', () => {
-  isRegisterMode = !isRegisterMode;
+function setAuthMode(register) {
+  isRegisterMode = register;
   if (isRegisterMode) {
     authSubmit.textContent = 'Criar conta';
     authModeText.textContent = 'Já tem conta?';
@@ -165,7 +165,8 @@ toggleAuthMode.addEventListener('click', () => {
     toggleAuthMode.textContent = 'Criar conta';
     showAuthMessage('');
   }
-});
+}
+toggleAuthMode.addEventListener('click', () => setAuthMode(!isRegisterMode));
 
 authForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -195,17 +196,18 @@ authForm.addEventListener('submit', async (e) => {
         }
       });
       if (error) throw error;
+      setAuthMode(false); // volta para modo login
       showAuthMessage('Conta criada! Verifique seu e-mail para confirmar a conta antes de entrar.', 'success');
-      isRegisterMode = false;
-      toggleAuthMode.click(); // volta para modo login
     } else {
       const { data, error } = await supabaseClient.auth.signInWithPassword({
         email,
         password
       });
       if (error) throw error;
-      currentUser = data.user;
-      showApp();
+      if (!currentUser || currentUser.id !== data.user.id) {
+        currentUser = data.user;
+        showApp();
+      }
     }
   } catch (error) {
     showAuthMessage(error.message || 'Erro ao autenticar.', 'error');
@@ -227,6 +229,8 @@ logoutBtn.addEventListener('click', async () => {
 if (supabaseClient) {
   supabaseClient.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session) {
+      // SIGNED_IN também dispara ao voltar para a aba; evita recarregar tudo
+      if (currentUser && currentUser.id === session.user.id) return;
       currentUser = session.user;
       showApp();
     } else if (event === 'SIGNED_OUT') {
@@ -250,15 +254,20 @@ async function loadUserData() {
       return;
     }
     if (data) {
-      if (data.likes) liked = new Set(data.likes);
-      if (data.notes) notes = data.notes;
-      if (data.categories) categories = data.categories;
-      if (data.bookmarks) bookmarks = data.bookmarks;
-      // Atualiza localStorage como cache
+      if (Array.isArray(data.likes)) liked = new Set(data.likes);
+      if (data.notes && typeof data.notes === 'object') notes = data.notes;
+      if (data.categories && typeof data.categories === 'object') categories = data.categories;
+      if (Array.isArray(data.bookmarks)) bookmarks = data.bookmarks;
+      // Atualiza localStorage como cache (sem reenviar ao servidor)
+      syncPaused = true;
       safeSet('versy_liked', [...liked]);
       safeSet('versy_notes', notes);
       safeSet('versy_categories', categories);
       safeSet('versy_bookmarks', bookmarks);
+      syncPaused = false;
+    } else {
+      // Primeira vez na nuvem: envia o que já existe localmente
+      saveUserData();
     }
   } catch (e) {
     console.warn('Falha ao sincronizar dados:', e);
@@ -285,12 +294,19 @@ async function saveUserData() {
   }
 }
 
-// Envolve as funções de salvamento local para também sincronizar
+// Envolve as funções de salvamento local para também sincronizar (com debounce)
+let syncTimer = null;
+let syncPaused = false;
+function scheduleSync() {
+  if (syncPaused) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(saveUserData, 800);
+}
 const originalSafeSet = safeSet;
 safeSet = function(key, value) {
   originalSafeSet(key, value);
   if (['versy_liked', 'versy_notes', 'versy_categories', 'versy_bookmarks'].includes(key)) {
-    saveUserData();
+    scheduleSync();
   }
 };
 function normalizeBible(data) {
@@ -351,9 +367,10 @@ async function loadBible() {
     const data = await fetchBibleData(version.urls);
     if (token !== loadToken) return;            // outra versão foi pedida no meio do caminho
     bible = data;
+    migrateKeys();
 
     // Restaura a última posição lida, se existir e for válida
-    if (lastRead && lastRead.version === currentVersion &&
+    if (lastRead &&
         bible[lastRead.bookIdx] &&
         bible[lastRead.bookIdx].chapters[lastRead.chapterIdx] &&
         lastRead.verseIdx < bible[lastRead.bookIdx].chapters[lastRead.chapterIdx].length) {
@@ -398,7 +415,109 @@ function updateVersionUI() {
 /* ============ Helpers ============ */
 function getCurrentBook() { return bible[currentBookIdx]; }
 function getCurrentChapter() { return getCurrentBook().chapters[currentChapterIdx]; }
-function getVerseKey(b, c, v) { return `${bible[b].abbrev}-${c + 1}-${v + 1}`; }
+
+// Remove acentos e põe em minúsculas (busca tolerante: "oracao" acha "oração")
+function fold(str) {
+  return String(str).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+function escapeHTML(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+/* Chave de versículo baseada no ÍNDICE do livro (b0:1:1 = Gênesis 1:1).
+   Antes usava a abreviação do JSON, que podia colidir/variar entre versões e
+   levava ao livro errado (ex.: João abrindo Hebreus). O índice é único e igual
+   em NVI e AA. */
+function getVerseKey(b, c, v) { return `b${b}:${c + 1}:${v + 1}`; }
+
+function parseVerseKey(key) {
+  const m = /^b(\d+):(\d+):(\d+)$/.exec(key);
+  if (!m) return null;
+  return { bookIdx: +m[1], chapterIdx: +m[2] - 1, verseIdx: +m[3] - 1 };
+}
+
+// Converte chaves antigas (abrev-cap-vers) para o formato novo
+function legacyKeyToNew(key) {
+  if (parseVerseKey(key)) return key;
+  const parts = String(key).split('-');
+  if (parts.length < 3) return null;
+  const v = parseInt(parts.pop(), 10);
+  const c = parseInt(parts.pop(), 10);
+  const abbrev = parts.join('-');
+  if (isNaN(v) || isNaN(c)) return null;
+  let idx = bible.findIndex(b => b.abbrev === abbrev);
+  if (idx < 0) idx = bible.findIndex(b => fold(b.abbrev || '') === fold(abbrev));
+  if (idx < 0) idx = bible.findIndex(b => fold(b.name || '').replace(/\s+/g, '') === fold(abbrev).replace(/\s+/g, ''));
+  if (idx < 0) return null;
+  return getVerseKey(idx, c - 1, v - 1);
+}
+
+function migrateKeys() {
+  let changed = false;
+  const newLiked = new Set();
+  liked.forEach(k => {
+    const nk = legacyKeyToNew(k);
+    if (nk) newLiked.add(nk);
+    if (nk !== k) changed = true;
+  });
+  const convertMap = (obj, merge) => {
+    const out = {};
+    Object.keys(obj).forEach(k => {
+      const nk = legacyKeyToNew(k);
+      if (!nk) { out[k] = obj[k]; return; }   // mantém o que não deu para converter
+      if (nk !== k) changed = true;
+      out[nk] = merge && out[nk] ? [...new Set([...out[nk], ...obj[k]])] : obj[k];
+    });
+    return out;
+  };
+  const newNotes = convertMap(notes, false);
+  const newCats = convertMap(categories, true);
+  if (changed) {
+    liked = newLiked; notes = newNotes; categories = newCats;
+    safeSet('versy_liked', [...liked]);
+    safeSet('versy_notes', notes);
+    safeSet('versy_categories', categories);
+  }
+}
+
+// Resolve um marcador salvo para posição válida (usa os índices; chave só como reserva)
+function resolveBookmark(bm) {
+  const valid = (b, c, v) => bible[b] && bible[b].chapters[c] && bible[b].chapters[c][v] !== undefined;
+  if (valid(bm.bookIdx, bm.chapterIdx, bm.verseIdx)) return { bookIdx: bm.bookIdx, chapterIdx: bm.chapterIdx, verseIdx: bm.verseIdx };
+  const nk = bm.key && legacyKeyToNew(bm.key);
+  const p = nk && parseVerseKey(nk);
+  return p && valid(p.bookIdx, p.chapterIdx, p.verseIdx) ? p : null;
+}
+
+// Item clicável de lista (curtidas, marcadores, busca, tags) — sem innerHTML com dados externos
+function makeResultItem(r, onClick, opts = {}) {
+  const item = document.createElement('div');
+  item.className = 'filter-result-item';
+  const ref = document.createElement('div');
+  ref.className = 'filter-result-ref';
+  ref.textContent = r.ref;
+  const txt = document.createElement('div');
+  txt.className = 'filter-result-text';
+  if (opts.highlight) txt.innerHTML = opts.highlight; else txt.textContent = r.text;
+  item.append(ref, txt);
+  if (r.tags && r.tags.length) {
+    const t = document.createElement('div');
+    t.className = 'filter-result-tags';
+    t.textContent = r.tags.map(x => '#' + x).join(' ');
+    item.appendChild(t);
+  }
+  item.addEventListener('click', onClick);
+  return item;
+}
+
+// Salta para um versículo (fecha o modal e rola até ele)
+function goToVerse(r, modalEl) {
+  currentBookIdx = r.bookIdx;
+  currentChapterIdx = r.chapterIdx;
+  currentVerseIdx = r.verseIdx;
+  if (modalEl) modalEl.classList.add('hidden');
+  renderChapter(true);
+}
 
 /* ============ Renderização ============ */
 let loadedChapters = new Set(); // "bookIdx-chapterIdx"
@@ -459,9 +578,22 @@ function prependChapter(bookIdx, chapterIdx) {
   const oldScrollHeight = feed.scrollHeight;
   const oldScrollTop = feed.scrollTop;
   feed.insertBefore(fragment, feed.firstChild);
-  // Mantém a posição visual ao adicionar conteúdo acima
-  feed.scrollTop = oldScrollTop + (feed.scrollHeight - oldScrollHeight);
+  // Mantém a posição visual ao adicionar conteúdo acima (sem animação e sem "snap")
+  withInstantScroll(() => { feed.scrollTop = oldScrollTop + (feed.scrollHeight - oldScrollHeight); });
   return true;
+}
+
+// Executa uma mudança de rolagem sem animação e sem scroll-snap interferindo
+function withInstantScroll(fn) {
+  const prevSnap = feed.style.scrollSnapType;
+  const prevBehavior = feed.style.scrollBehavior;
+  feed.style.scrollSnapType = 'none';
+  feed.style.scrollBehavior = 'auto';
+  fn();
+  // força o layout antes de restaurar o snap
+  void feed.offsetHeight;
+  feed.style.scrollSnapType = prevSnap;
+  feed.style.scrollBehavior = prevBehavior;
 }
 
 function getNextChapter(bookIdx, chapterIdx) {
@@ -504,59 +636,53 @@ function preloadPrevChapters(fromBook, fromChapter, count = 2) {
 
 let isJumping = false;
 
+function findCard(b, c, v) {
+  return feed.querySelector(`.verse-card[data-book="${b}"][data-chapter="${c}"][data-verse="${v}"]`);
+}
+
 function renderChapter(forceJump = false) {
   if (!bible) return;
-  const book = getCurrentBook();
   const chapter = getCurrentChapter();
   if (!chapter) return;
 
   isJumping = true;
+  const target = Math.min(currentVerseIdx, chapter.length - 1);
+  currentVerseIdx = target;
+  const tb = currentBookIdx, tc = currentChapterIdx;
 
   // Limpa e recomeça a partir do capítulo atual
   feed.innerHTML = '';
   loadedChapters.clear();
+  appendChapter(tb, tc);
+  if (!forceJump) preloadPrevChapters(tb, tc, 2);
+  preloadNextChapters(tb, tc, 2);
 
-  // Primeiro adiciona o capítulo alvo
-  appendChapter(currentBookIdx, currentChapterIdx);
-
-  // Só pré-carrega anteriores se não for um salto direto
-  if (!forceJump) {
-    preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
-  }
-  preloadNextChapters(currentBookIdx, currentChapterIdx, 2);
-
-  const target = Math.min(currentVerseIdx, chapter.length - 1);
-  currentVerseIdx = target;
+  const goToTarget = () => {
+    const targetCard = findCard(tb, tc, target);
+    if (targetCard) {
+      withInstantScroll(() => {
+        feed.scrollTop += targetCard.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      });
+    }
+  };
 
   requestAnimationFrame(() => {
-    const cards = feed.querySelectorAll('.verse-card');
-    let targetCard = null;
-    for (const card of cards) {
-      if (parseInt(card.dataset.book, 10) === currentBookIdx &&
-          parseInt(card.dataset.chapter, 10) === currentChapterIdx &&
-          parseInt(card.dataset.verse, 10) === target) {
-        targetCard = card;
-        break;
-      }
-    }
-    if (targetCard) {
-      targetCard.scrollIntoView({ behavior: 'instant', block: 'start' });
-    }
-    // Garante que o cabeçalho reflita a posição atual
-    const b = bible[currentBookIdx];
-    if (b) bookChapterLabel.textContent = `${b.name} ${currentChapterIdx + 1}`;
+    goToTarget();
+    const b = bible[tb];
+    if (b) bookChapterLabel.textContent = `${b.name} ${tc + 1}`;
+    lastRead = { version: currentVersion, bookIdx: tb, chapterIdx: tc, verseIdx: target };
+    safeSet('versy_lastRead', lastRead);
     updateLikeButton();
     updateBookmarkButton();
 
-    // Depois do salto, carrega capítulos anteriores (o prepend já preserva a posição)
-    if (forceJump) {
-      setTimeout(() => {
-        preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
-        isJumping = false;
-      }, 200);
-    } else {
+    // Depois do salto, carrega capítulos anteriores (o prepend preserva a posição)
+    setTimeout(() => {
+      if (forceJump) {
+        preloadPrevChapters(tb, tc, 2);
+        goToTarget();            // garante que continua no versículo pedido
+      }
       isJumping = false;
-    }
+    }, forceJump ? 200 : 0);
   });
 }
 
@@ -581,55 +707,43 @@ function updatePositionFromCard(card) {
   }
 }
 
+let scrollTick = false;
 function onScroll() {
-  if (isJumping) return;
-  const cards = [...feed.querySelectorAll('.verse-card')];
-  if (!cards.length) return;
+  if (isJumping || scrollTick) return;
+  scrollTick = true;
+  requestAnimationFrame(() => { scrollTick = false; handleScroll(); });
+}
+
+function handleScroll() {
+  if (isJumping || !bible) return;
+  const firstCard = feed.firstElementChild;
+  const lastCard = feed.lastElementChild;
+  if (!firstCard || !lastCard || !firstCard.classList.contains('verse-card')) return;
 
   const feedRect = feed.getBoundingClientRect();
-  const center = feedRect.top + feedRect.height / 2;
-  let closest = null, minDist = Infinity;
-
-  cards.forEach(card => {
-    const rect = card.getBoundingClientRect();
-    const dist = Math.abs(rect.top + rect.height / 2 - center);
-    if (dist < minDist) {
-      minDist = dist;
-      closest = card;
-    }
-  });
-
+  // Card no centro da tela
+  let closest = null;
+  const el = document.elementFromPoint(feedRect.left + feedRect.width / 2, feedRect.top + feedRect.height / 2);
+  if (el) closest = el.closest('.verse-card');
   if (closest) updatePositionFromCard(closest);
 
-  // Se o último card está próximo do fundo, carrega o próximo capítulo
-  const lastCard = cards[cards.length - 1];
-  if (lastCard) {
-    const lastRect = lastCard.getBoundingClientRect();
-    if (lastRect.bottom < feedRect.bottom + feedRect.height) {
-      const lastBook = parseInt(lastCard.dataset.book, 10);
-      const lastChapter = parseInt(lastCard.dataset.chapter, 10);
-      const next = getNextChapter(lastBook, lastChapter);
-      if (next) {
-        appendChapter(next.bookIdx, next.chapterIdx);
-        const after = getNextChapter(next.bookIdx, next.chapterIdx);
-        if (after) appendChapter(after.bookIdx, after.chapterIdx);
-      }
+  // Perto do fim: carrega o próximo capítulo
+  if (lastCard.getBoundingClientRect().bottom < feedRect.bottom + feedRect.height) {
+    const next = getNextChapter(parseInt(lastCard.dataset.book, 10), parseInt(lastCard.dataset.chapter, 10));
+    if (next) {
+      appendChapter(next.bookIdx, next.chapterIdx);
+      const after = getNextChapter(next.bookIdx, next.chapterIdx);
+      if (after) appendChapter(after.bookIdx, after.chapterIdx);
     }
   }
 
-  // Se o primeiro card está próximo do topo, carrega o capítulo anterior
-  const firstCard = cards[0];
-  if (firstCard) {
-    const firstRect = firstCard.getBoundingClientRect();
-    if (firstRect.top > feedRect.top - feedRect.height) {
-      const firstBook = parseInt(firstCard.dataset.book, 10);
-      const firstChapter = parseInt(firstCard.dataset.chapter, 10);
-      const prev = getPrevChapter(firstBook, firstChapter);
-      if (prev) {
-        prependChapter(prev.bookIdx, prev.chapterIdx);
-        const before = getPrevChapter(prev.bookIdx, prev.chapterIdx);
-        if (before) prependChapter(before.bookIdx, before.chapterIdx);
-      }
+  // Perto do início: carrega o capítulo anterior
+  if (firstCard.getBoundingClientRect().top > feedRect.top - feedRect.height) {
+    const prev = getPrevChapter(parseInt(firstCard.dataset.book, 10), parseInt(firstCard.dataset.chapter, 10));
+    if (prev) {
+      prependChapter(prev.bookIdx, prev.chapterIdx);
+      const before = getPrevChapter(prev.bookIdx, prev.chapterIdx);
+      if (before) prependChapter(before.bookIdx, before.chapterIdx);
     }
   }
 
@@ -703,69 +817,22 @@ function renderBookmarksList() {
   }
 
   const list = bookmarks.filter(b => b.version === currentVersion);
-  if (!list.length) {
-    bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo marcado ainda.</p>';
-    return;
-  }
-
-  // Resolve posições atuais e mostra do mais recente para o mais antigo
   const resolved = [];
   [...list].reverse().forEach(bm => {
-    let bookIdx = bm.bookIdx;
-    let chapterIdx = bm.chapterIdx;
-    let verseIdx = bm.verseIdx;
-    let text = bm.text || '';
-    let ref = bm.ref || '';
-
-    // Tenta resolver pela chave se existir, ou valida os índices
-    if (bm.key) {
-      const parts = bm.key.split('-');
-      if (parts.length >= 3) {
-        const vNum = parseInt(parts.pop(), 10);
-        const cNum = parseInt(parts.pop(), 10);
-        const abbrev = parts.join('-');
-        for (let i = 0; i < bible.length; i++) {
-          if (bible[i].abbrev === abbrev) {
-            bookIdx = i;
-            chapterIdx = cNum - 1;
-            verseIdx = vNum - 1;
-            break;
-          }
-        }
-      }
-    }
-
-    if (bible[bookIdx] && bible[bookIdx].chapters[chapterIdx] && bible[bookIdx].chapters[chapterIdx][verseIdx]) {
-      text = bible[bookIdx].chapters[chapterIdx][verseIdx];
-      ref = `${bible[bookIdx].name} ${chapterIdx + 1}:${verseIdx + 1}`;
-    }
-
-    resolved.push({ bookIdx, chapterIdx, verseIdx, text, ref, original: bm });
+    const pos = resolveBookmark(bm);
+    if (!pos) return;
+    resolved.push({
+      ...pos,
+      text: bible[pos.bookIdx].chapters[pos.chapterIdx][pos.verseIdx],
+      ref: `${bible[pos.bookIdx].name} ${pos.chapterIdx + 1}:${pos.verseIdx + 1}`
+    });
   });
 
   if (!resolved.length) {
-    bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo marcado válido encontrado.</p>';
+    bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo marcado ainda.</p>';
     return;
   }
-
-  resolved.forEach(r => {
-    const item = document.createElement('div');
-    item.className = 'filter-result-item';
-    item.innerHTML = `
-      <div class="filter-result-ref">${r.ref}</div>
-      <div class="filter-result-text">${r.text}</div>
-    `;
-    item.addEventListener('click', () => {
-      currentBookIdx = r.bookIdx;
-      currentChapterIdx = r.chapterIdx;
-      currentVerseIdx = r.verseIdx;
-      bookmarksModal.classList.add('hidden');
-      const book = bible[r.bookIdx];
-      if (book) bookChapterLabel.textContent = `${book.name} ${r.chapterIdx + 1}`;
-      renderChapter(true);
-    });
-    bookmarksList.appendChild(item);
-  });
+  resolved.forEach(r => bookmarksList.appendChild(makeResultItem(r, () => goToVerse(r, bookmarksModal))));
 }
 
 bookmarkJumpBtn.addEventListener('click', () => {
@@ -798,65 +865,22 @@ function renderLikesList() {
 
   const results = [];
   liked.forEach(key => {
-    // key format: abbrev-chapter-verse
-    const parts = key.split('-');
-    if (parts.length < 3) return;
-    const verseNum = parseInt(parts.pop(), 10);
-    const chapterNum = parseInt(parts.pop(), 10);
-    const abbrev = parts.join('-');
-
-    let bookIdx = -1;
-    const abbrevLower = abbrev.toLowerCase();
-    for (let i = 0; i < bible.length; i++) {
-      if ((bible[i].abbrev || '').toLowerCase() === abbrevLower) { bookIdx = i; break; }
-    }
-    if (bookIdx === -1) {
-      // Fallback: tenta pelo nome se o abbrev falhar
-      for (let i = 0; i < bible.length; i++) {
-        if ((bible[i].name || '').toLowerCase().replace(/\s+/g, '') === abbrevLower.replace(/\s+/g, '')) {
-          bookIdx = i;
-          break;
-        }
-      }
-    }
-    if (bookIdx === -1) return;
-
-    const chapter = bible[bookIdx].chapters[chapterNum - 1];
-    if (!chapter || verseNum < 1 || verseNum > chapter.length) return;
-
+    const p = parseVerseKey(key);
+    if (!p) return;
+    const chapter = bible[p.bookIdx] && bible[p.bookIdx].chapters[p.chapterIdx];
+    if (!chapter || chapter[p.verseIdx] === undefined) return;
     results.push({
-      bookIdx,
-      chapterIdx: chapterNum - 1,
-      verseIdx: verseNum - 1,
-      text: chapter[verseNum - 1],
-      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`,
-      key
+      ...p,
+      text: chapter[p.verseIdx],
+      ref: `${bible[p.bookIdx].name} ${p.chapterIdx + 1}:${p.verseIdx + 1}`
     });
   });
 
   if (!results.length) {
-    likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo curtido encontrado nesta versão.</p>';
+    likesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo curtido encontrado.</p>';
     return;
   }
-
-  results.reverse().forEach(r => {
-    const item = document.createElement('div');
-    item.className = 'filter-result-item';
-    item.innerHTML = `
-      <div class="filter-result-ref">${r.ref}</div>
-      <div class="filter-result-text">${r.text}</div>
-    `;
-    item.addEventListener('click', () => {
-      currentBookIdx = r.bookIdx;
-      currentChapterIdx = r.chapterIdx;
-      currentVerseIdx = r.verseIdx;
-      likesModal.classList.add('hidden');
-      const book = bible[r.bookIdx];
-      if (book) bookChapterLabel.textContent = `${book.name} ${r.chapterIdx + 1}`;
-      renderChapter(true);
-    });
-    likesList.appendChild(item);
-  });
+  results.reverse().forEach(r => likesList.appendChild(makeResultItem(r, () => goToVerse(r, likesModal))));
 }
 
 likesBtn.addEventListener('click', () => {
@@ -1012,11 +1036,9 @@ document.querySelectorAll('.version-btn').forEach(btn => {
     if (newVersion !== currentVersion || !bible) {
       currentVersion = newVersion;
       safeSet('versy_version', currentVersion);
-      currentBookIdx = 0;
-      currentChapterIdx = 0;
-      currentVerseIdx = 0;
+      if (bible) { lastRead = { version: newVersion, bookIdx: currentBookIdx, chapterIdx: currentChapterIdx, verseIdx: currentVerseIdx }; safeSet('versy_lastRead', lastRead); }
       updateVersionUI();
-      loadBible();
+      loadBible();   // mantém a posição atual (lastRead) na nova versão
     }
   });
 });
@@ -1052,7 +1074,54 @@ const tagInput = $('tagInput');
 const addTagsBtn = $('addTagsBtn');
 
 function normalizeTag(tag) {
-  return tag.replace(/^#+/, '').trim().toLowerCase();
+  return fold(tag.replace(/^#+/, '').trim()).replace(/[^\p{L}\p{N}_-]/gu, '');
+}
+
+// Todas as tags já usadas, com contagem: [{ tag, count }] (mais usadas primeiro)
+function getAllTags() {
+  const counts = {};
+  Object.values(categories).forEach(tags => tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
+  return Object.entries(counts).map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+// Versículos que possuem a tag (busca parcial: #fam acha #familia)
+function findVersesByTag(term, bookFilter = '') {
+  const results = [];
+  for (const [key, tags] of Object.entries(categories)) {
+    const matched = tags.filter(t => fold(t).includes(term));
+    if (!matched.length) continue;
+    const p = parseVerseKey(key);
+    if (!p) continue;
+    if (bookFilter !== '' && parseInt(bookFilter, 10) !== p.bookIdx) continue;
+    const chapter = bible[p.bookIdx] && bible[p.bookIdx].chapters[p.chapterIdx];
+    if (!chapter || chapter[p.verseIdx] === undefined) continue;
+    results.push({
+      ...p,
+      text: chapter[p.verseIdx],
+      ref: `${bible[p.bookIdx].name} ${p.chapterIdx + 1}:${p.verseIdx + 1}`,
+      tags
+    });
+  }
+  results.sort((a, b) => a.bookIdx - b.bookIdx || a.chapterIdx - b.chapterIdx || a.verseIdx - b.verseIdx);
+  return results;
+}
+
+// Mostra as tags existentes como botões; tocar numa tag executa a busca
+function renderTagChips(container, onPick) {
+  const all = getAllTags();
+  if (!all.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'tags-list tag-suggestions';
+  all.forEach(({ tag, count }) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tag-pill tag-chip';
+    b.textContent = `#${tag} (${count})`;
+    b.addEventListener('click', () => onPick(tag));
+    wrap.appendChild(b);
+  });
+  container.appendChild(wrap);
 }
 
 function getCurrentTags() {
@@ -1071,7 +1140,12 @@ function renderCurrentTags() {
   tags.forEach(tag => {
     const pill = document.createElement('span');
     pill.className = 'tag-pill';
-    pill.innerHTML = `#${tag} <button class="remove-tag" data-tag="${tag}">×</button>`;
+    pill.append(document.createTextNode('#' + tag + ' '));
+    const rm = document.createElement('button');
+    rm.className = 'remove-tag';
+    rm.dataset.tag = tag;
+    rm.textContent = '×';
+    pill.appendChild(rm);
     currentTagsEl.appendChild(pill);
   });
   currentTagsEl.querySelectorAll('.remove-tag').forEach(btn => {
@@ -1137,80 +1211,35 @@ filterBtn.addEventListener('click', () => {
     return;
   }
   populateFilterBooks();
-  filterResults.innerHTML = '';
   filterCategory.value = '';
   filterModal.classList.remove('hidden');
+  runTagSearch();   // já mostra as categorias existentes
 });
 
 closeFilter.addEventListener('click', () => filterModal.classList.add('hidden'));
 
-searchFilterBtn.addEventListener('click', () => {
+function runTagSearch() {
   if (!bible) return;
-  const bookFilter = filterBookSelect.value; // "" or index as string
-  const catRaw = filterCategory.value.trim();
-  if (!catRaw) {
-    filterResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);">Digite uma categoria (ex: #familia)</p>';
+  const bookFilter = filterBookSelect.value;
+  const searchTag = normalizeTag(filterCategory.value);
+  filterResults.innerHTML = '';
+  if (!searchTag) {
+    const p = document.createElement('p');
+    p.style.cssText = 'text-align:center;color:var(--text-muted);';
+    p.textContent = getAllTags().length ? 'Toque numa categoria ou digite uma (ex: #familia)' : 'Você ainda não criou categorias. Use o botão # em um versículo.';
+    filterResults.appendChild(p);
+    renderTagChips(filterResults, (t) => { filterCategory.value = '#' + t; runTagSearch(); });
     return;
   }
-  const searchTag = normalizeTag(catRaw);
-  if (!searchTag) return;
-
-  const results = [];
-  for (const [key, tags] of Object.entries(categories)) {
-    if (!tags.includes(searchTag)) continue;
-    // key format: abbrev-chapter-verse
-    const parts = key.split('-');
-    if (parts.length < 3) continue;
-    const verseNum = parseInt(parts.pop(), 10);
-    const chapterNum = parseInt(parts.pop(), 10);
-    const abbrev = parts.join('-');
-
-    // Find book
-    let bookIdx = -1;
-    for (let i = 0; i < bible.length; i++) {
-      if (bible[i].abbrev === abbrev) { bookIdx = i; break; }
-    }
-    if (bookIdx === -1) continue;
-
-    if (bookFilter !== '' && parseInt(bookFilter, 10) !== bookIdx) continue;
-
-    const chapter = bible[bookIdx].chapters[chapterNum - 1];
-    if (!chapter || !chapter[verseNum - 1]) continue;
-
-    results.push({
-      bookIdx,
-      chapterIdx: chapterNum - 1,
-      verseIdx: verseNum - 1,
-      text: chapter[verseNum - 1],
-      ref: `${bible[bookIdx].name} ${chapterNum}:${verseNum}`,
-      tags: tags
-    });
-  }
-
-  filterResults.innerHTML = '';
+  const results = findVersesByTag(searchTag, bookFilter);
   if (!results.length) {
     filterResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo encontrado com essa categoria.</p>';
     return;
   }
-
-  results.forEach(r => {
-    const item = document.createElement('div');
-    item.className = 'filter-result-item';
-    item.innerHTML = `
-      <div class="filter-result-ref">${r.ref}</div>
-      <div class="filter-result-text">${r.text}</div>
-      <div class="filter-result-tags">${r.tags.map(t => '#' + t).join(' ')}</div>
-    `;
-    item.addEventListener('click', () => {
-      currentBookIdx = r.bookIdx;
-      currentChapterIdx = r.chapterIdx;
-      currentVerseIdx = r.verseIdx;
-      filterModal.classList.add('hidden');
-      renderChapter(true);
-    });
-    filterResults.appendChild(item);
-  });
-});
+  results.forEach(r => filterResults.appendChild(makeResultItem(r, () => goToVerse(r, filterModal))));
+}
+searchFilterBtn.addEventListener('click', runTagSearch);
+filterCategory.addEventListener('keydown', (e) => { if (e.key === 'Enter') runTagSearch(); });
 
 /* ============ Pesquisa de versículos ============ */
 const searchModal = $('searchModal');
@@ -1240,70 +1269,82 @@ searchBtn.addEventListener('click', () => {
   populateSearchBooks();
   searchResults.innerHTML = '';
   searchQuery.value = '';
+  searchQuery.placeholder = 'Palavras do versículo ou #categoria';
   searchModal.classList.remove('hidden');
   searchQuery.focus();
 });
 
 closeSearch.addEventListener('click', () => searchModal.classList.add('hidden'));
 
-doSearchBtn.addEventListener('click', () => {
+function runSearch() {
   if (!bible) return;
-  const query = searchQuery.value.trim().toLowerCase();
-  if (!query || query.length < 2) {
-    searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);">Digite pelo menos 2 letras para pesquisar.</p>';
+  const raw = searchQuery.value.trim();
+  const bookFilter = searchBookSelect.value;
+  searchResults.innerHTML = '';
+
+  // ---- Busca por categoria: começa com # ----
+  if (raw.startsWith('#')) {
+    const term = normalizeTag(raw);
+    if (!term) {   // só "#": lista todas as categorias
+      const p = document.createElement('p');
+      p.style.cssText = 'text-align:center;color:var(--text-muted);';
+      p.textContent = getAllTags().length ? 'Toque numa categoria:' : 'Você ainda não criou categorias. Use o botão # em um versículo.';
+      searchResults.appendChild(p);
+      renderTagChips(searchResults, (t) => { searchQuery.value = '#' + t; runSearch(); });
+      return;
+    }
+    const found = findVersesByTag(term, bookFilter);
+    if (!found.length) {
+      searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo com essa categoria.</p>';
+      return;
+    }
+    found.forEach(r => searchResults.appendChild(makeResultItem(r, () => goToVerse(r, searchModal))));
     return;
   }
 
-  const bookFilter = searchBookSelect.value;
-  const results = [];
-  const maxResults = 50;
-
-  for (let bIdx = 0; bIdx < bible.length && results.length < maxResults; bIdx++) {
-    if (bookFilter !== '' && parseInt(bookFilter, 10) !== bIdx) continue;
-    const book = bible[bIdx];
-    book.chapters.forEach((chapter, cIdx) => {
-      if (results.length >= maxResults) return;
-      chapter.forEach((text, vIdx) => {
-        if (results.length >= maxResults) return;
-        if (text.toLowerCase().includes(query)) {
-          results.push({
-            bookIdx: bIdx,
-            chapterIdx: cIdx,
-            verseIdx: vIdx,
-            text: text,
-            ref: `${book.name} ${cIdx + 1}:${vIdx + 1}`
-          });
-        }
-      });
-    });
+  // ---- Busca por texto (ignora acentos e maiúsculas) ----
+  const query = fold(raw);
+  if (query.length < 2) {
+    searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);">Digite pelo menos 2 letras (ou # para buscar por categoria).</p>';
+    return;
   }
 
-  searchResults.innerHTML = '';
+  const maxResults = 50;
+  const results = [];
+  outer:
+  for (let bIdx = 0; bIdx < bible.length; bIdx++) {
+    if (bookFilter !== '' && parseInt(bookFilter, 10) !== bIdx) continue;
+    const book = bible[bIdx];
+    for (let cIdx = 0; cIdx < book.chapters.length; cIdx++) {
+      const chapter = book.chapters[cIdx];
+      for (let vIdx = 0; vIdx < chapter.length; vIdx++) {
+        if (fold(chapter[vIdx]).includes(query)) {
+          results.push({ bookIdx: bIdx, chapterIdx: cIdx, verseIdx: vIdx, text: chapter[vIdx], ref: `${book.name} ${cIdx + 1}:${vIdx + 1}` });
+          if (results.length >= maxResults) break outer;
+        }
+      }
+    }
+  }
+
   if (!results.length) {
     searchResults.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo encontrado.</p>';
     return;
   }
 
   results.forEach(r => {
-    const item = document.createElement('div');
-    item.className = 'filter-result-item';
-    // Destaca o termo buscado
-    const highlighted = r.text.replace(
-      new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'),
-      '<mark style="background:#e8d5b7;color:#111;padding:0 2px;border-radius:3px;">$1</mark>'
-    );
-    item.innerHTML = `
-      <div class="filter-result-ref">${r.ref}</div>
-      <div class="filter-result-text">${highlighted}</div>
-    `;
-    item.addEventListener('click', () => {
-      currentBookIdx = r.bookIdx;
-      currentChapterIdx = r.chapterIdx;
-      currentVerseIdx = r.verseIdx;
-      searchModal.classList.add('hidden');
-      renderChapter(true);
-    });
-    searchResults.appendChild(item);
+    // destaca o termo (comparando o texto sem acentos, caractere a caractere)
+    const folded = [...r.text].map(ch => fold(ch)).join('');
+    let html = '', pos = 0, i;
+    if (folded.length === r.text.length) {
+      while ((i = folded.indexOf(query, pos)) !== -1) {
+        html += escapeHTML(r.text.slice(pos, i)) + '<mark class="search-mark">' + escapeHTML(r.text.slice(i, i + query.length)) + '</mark>';
+        pos = i + query.length;
+      }
+      html += escapeHTML(r.text.slice(pos));
+    } else {
+      html = escapeHTML(r.text);
+    }
+    searchResults.appendChild(makeResultItem(r, () => goToVerse(r, searchModal), { highlight: html }));
   });
 
   if (results.length >= maxResults) {
@@ -1312,7 +1353,9 @@ doSearchBtn.addEventListener('click', () => {
     note.textContent = 'Mostrando os primeiros 50 resultados. Refine a busca para ver mais.';
     searchResults.appendChild(note);
   }
-});
+}
+doSearchBtn.addEventListener('click', runSearch);
+searchQuery.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 
 // Fechar modais ao tocar no fundo escuro
 document.querySelectorAll('.modal').forEach(modal => {

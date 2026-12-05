@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Biblegram - Leitura Bíblica</title>
-  <link rel="icon" type="image/jpeg" href="logo.jpg">
-  <link rel="apple-touch-icon" href="logo.jpg">
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Lora:ital,wght@0,400;0,500;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
@@ -16,7 +16,7 @@
   <!-- Tela de Login -->
   <div id="authScreen" class="auth-screen">
     <div class="auth-box">
-      <img src="logo.jpg" alt="Biblegram" class="app-logo">
+      <img src="logo.png" alt="Biblegram" class="app-logo">
       <h1>Biblegram</h1>
       <p class="auth-subtitle">Leitura Bíblica</p>
       <form id="authForm">
@@ -109,10 +109,12 @@
           <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
         </svg>
       </button>
-      <button class="icon-btn" id="filterBtn" aria-label="Filtrar por categoria">
+      <button class="icon-btn" id="filterBtn" aria-label="Buscar por categoria #">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          <line x1="4" y1="9" x2="20" y2="9"></line>
+          <line x1="4" y1="15" x2="20" y2="15"></line>
+          <line x1="10" y1="3" x2="8" y2="21"></line>
+          <line x1="16" y1="3" x2="14" y2="21"></line>
         </svg>
       </button>
       <button class="icon-btn" id="themeBtn" aria-label="Tema">
@@ -201,8 +203,8 @@
           </select>
         </div>
         <div class="settings-section">
-          <h3>Texto</h3>
-          <input type="text" id="searchQuery" placeholder="Digite palavras do versículo..." autocomplete="off">
+          <h3>Texto ou #categoria</h3>
+          <input type="text" id="searchQuery" placeholder="Palavras do versículo ou #categoria" autocomplete="off">
         </div>
         <button id="doSearchBtn" class="primary-btn" style="margin:16px 0;">Pesquisar</button>
         <div id="searchResults" class="filter-results"></div>
@@ -213,7 +215,7 @@
     <div id="filterModal" class="modal hidden">
       <div class="modal-content">
         <div class="modal-header">
-          <h2>Filtrar versículos</h2>
+          <h2>Buscar por categoria #</h2>
           <button id="closeFilter" class="close-btn">&times;</button>
         </div>
         <div class="settings-section">
