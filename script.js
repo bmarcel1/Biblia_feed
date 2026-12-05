@@ -502,11 +502,15 @@ function preloadPrevChapters(fromBook, fromChapter, count = 2) {
   }
 }
 
+let isJumping = false;
+
 function renderChapter(forceJump = false) {
   if (!bible) return;
   const book = getCurrentBook();
   const chapter = getCurrentChapter();
   if (!chapter) return;
+
+  isJumping = true;
 
   // Limpa e recomeça a partir do capítulo atual
   feed.innerHTML = '';
@@ -515,11 +519,11 @@ function renderChapter(forceJump = false) {
   // Primeiro adiciona o capítulo alvo
   appendChapter(currentBookIdx, currentChapterIdx);
 
-  // Só pré-carrega anteriores se não for um salto direto (para não deslocar o scroll)
+  // Só pré-carrega anteriores se não for um salto direto
   if (!forceJump) {
     preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
   }
-  preloadNextChapters(currentBookIdx, currentChapterIdx, 3);
+  preloadNextChapters(currentBookIdx, currentChapterIdx, 2);
 
   const target = Math.min(currentVerseIdx, chapter.length - 1);
   currentVerseIdx = target;
@@ -537,21 +541,21 @@ function renderChapter(forceJump = false) {
     }
     if (targetCard) {
       targetCard.scrollIntoView({ behavior: 'instant', block: 'start' });
-      updatePositionFromCard(targetCard);
-    } else if (cards[0]) {
-      updatePositionFromCard(cards[0]);
     }
     // Garante que o cabeçalho reflita a posição atual
-    const book = bible[currentBookIdx];
-    if (book) bookChapterLabel.textContent = `${book.name} ${currentChapterIdx + 1}`;
+    const b = bible[currentBookIdx];
+    if (b) bookChapterLabel.textContent = `${b.name} ${currentChapterIdx + 1}`;
     updateLikeButton();
     updateBookmarkButton();
 
-    // Depois do salto, carrega capítulos anteriores sem deslocar
+    // Depois do salto, carrega capítulos anteriores (o prepend já preserva a posição)
     if (forceJump) {
       setTimeout(() => {
         preloadPrevChapters(currentBookIdx, currentChapterIdx, 2);
-      }, 100);
+        isJumping = false;
+      }, 200);
+    } else {
+      isJumping = false;
     }
   });
 }
@@ -578,6 +582,7 @@ function updatePositionFromCard(card) {
 }
 
 function onScroll() {
+  if (isJumping) return;
   const cards = [...feed.querySelectorAll('.verse-card')];
   if (!cards.length) return;
 
@@ -655,7 +660,11 @@ function updateLikeButton() {
 likeBtn.addEventListener('click', () => {
   if (!bible) return;
   const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  if (liked.has(key)) liked.delete(key); else liked.add(key);
+  if (liked.has(key)) {
+    liked.delete(key);
+  } else {
+    liked.add(key);
+  }
   safeSet('versy_liked', [...liked]);
   updateLikeButton();
 });
@@ -797,8 +806,18 @@ function renderLikesList() {
     const abbrev = parts.join('-');
 
     let bookIdx = -1;
+    const abbrevLower = abbrev.toLowerCase();
     for (let i = 0; i < bible.length; i++) {
-      if (bible[i].abbrev === abbrev) { bookIdx = i; break; }
+      if ((bible[i].abbrev || '').toLowerCase() === abbrevLower) { bookIdx = i; break; }
+    }
+    if (bookIdx === -1) {
+      // Fallback: tenta pelo nome se o abbrev falhar
+      for (let i = 0; i < bible.length; i++) {
+        if ((bible[i].name || '').toLowerCase().replace(/\s+/g, '') === abbrevLower.replace(/\s+/g, '')) {
+          bookIdx = i;
+          break;
+        }
+      }
     }
     if (bookIdx === -1) return;
 
