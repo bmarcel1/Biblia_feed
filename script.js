@@ -54,6 +54,7 @@ let liked = new Set(safeParse('versy_liked', []));
 let notes = safeParse('versy_notes', {});
 let categories = safeParse('versy_categories', {}); // { verseKey: ['familia', 'amor'] }
 let bookmarks = safeParse('versy_bookmarks', []);
+let lastRead = safeParse('versy_lastRead', null); // { version, bookIdx, chapterIdx, verseIdx }
 // Migra o marcador antigo (único) se existir
 const oldBookmark = safeParse('versy_bookmark', null);
 if (oldBookmark && !bookmarks.some(b => b.version === oldBookmark.version && b.bookIdx === oldBookmark.bookIdx && b.chapterIdx === oldBookmark.chapterIdx && b.verseIdx === oldBookmark.verseIdx)) {
@@ -351,14 +352,18 @@ async function loadBible() {
     if (token !== loadToken) return;            // outra versão foi pedida no meio do caminho
     bible = data;
 
-    // Restaura o último marcador da versão atual, se houver
-    const lastBm = bookmarks.filter(b => b.version === currentVersion).pop();
-    if (lastBm && bible[lastBm.bookIdx] &&
-        bible[lastBm.bookIdx].chapters[lastBm.chapterIdx] &&
-        lastBm.verseIdx < bible[lastBm.bookIdx].chapters[lastBm.chapterIdx].length) {
-      currentBookIdx = lastBm.bookIdx;
-      currentChapterIdx = lastBm.chapterIdx;
-      currentVerseIdx = lastBm.verseIdx;
+    // Restaura a última posição lida, se existir e for válida
+    if (lastRead && lastRead.version === currentVersion &&
+        bible[lastRead.bookIdx] &&
+        bible[lastRead.bookIdx].chapters[lastRead.chapterIdx] &&
+        lastRead.verseIdx < bible[lastRead.bookIdx].chapters[lastRead.chapterIdx].length) {
+      currentBookIdx = lastRead.bookIdx;
+      currentChapterIdx = lastRead.chapterIdx;
+      currentVerseIdx = lastRead.verseIdx;
+    } else {
+      currentBookIdx = 0;
+      currentChapterIdx = 0;
+      currentVerseIdx = 0;
     }
     setupBookSelector();
     updateVersionUI();
@@ -546,12 +551,17 @@ function updatePositionFromCard(card) {
   const v = parseInt(card.dataset.verse, 10);
   if (isNaN(b) || isNaN(c) || isNaN(v)) return;
 
-  currentBookIdx = b;
-  currentChapterIdx = c;
-  currentVerseIdx = v;
-  const book = bible[b];
-  if (book) {
-    bookChapterLabel.textContent = `${book.name} ${c + 1}`;
+  if (b !== currentBookIdx || c !== currentChapterIdx || v !== currentVerseIdx) {
+    currentBookIdx = b;
+    currentChapterIdx = c;
+    currentVerseIdx = v;
+    const book = bible[b];
+    if (book) {
+      bookChapterLabel.textContent = `${book.name} ${c + 1}`;
+    }
+    // Salva a última posição lida
+    lastRead = { version: currentVersion, bookIdx: b, chapterIdx: c, verseIdx: v };
+    safeSet('versy_lastRead', lastRead);
   }
 }
 
@@ -650,6 +660,7 @@ bookmarkBtn.addEventListener('click', () => {
       bookIdx: currentBookIdx,
       chapterIdx: currentChapterIdx,
       verseIdx: currentVerseIdx,
+      key: getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx),
       text: getCurrentChapter()[currentVerseIdx],
       ref: `${getCurrentBook().name} ${currentChapterIdx + 1}:${currentVerseIdx + 1}`
     });
@@ -665,23 +676,68 @@ const bookmarksList = $('bookmarksList');
 
 function renderBookmarksList() {
   bookmarksList.innerHTML = '';
+  if (!bible) {
+    bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Aguarde a Bíblia carregar.</p>';
+    return;
+  }
+
   const list = bookmarks.filter(b => b.version === currentVersion);
   if (!list.length) {
     bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo marcado ainda.</p>';
     return;
   }
-  // Mostra do mais recente para o mais antigo
+
+  // Resolve posições atuais e mostra do mais recente para o mais antigo
+  const resolved = [];
   [...list].reverse().forEach(bm => {
+    let bookIdx = bm.bookIdx;
+    let chapterIdx = bm.chapterIdx;
+    let verseIdx = bm.verseIdx;
+    let text = bm.text || '';
+    let ref = bm.ref || '';
+
+    // Tenta resolver pela chave se existir, ou valida os índices
+    if (bm.key) {
+      const parts = bm.key.split('-');
+      if (parts.length >= 3) {
+        const vNum = parseInt(parts.pop(), 10);
+        const cNum = parseInt(parts.pop(), 10);
+        const abbrev = parts.join('-');
+        for (let i = 0; i < bible.length; i++) {
+          if (bible[i].abbrev === abbrev) {
+            bookIdx = i;
+            chapterIdx = cNum - 1;
+            verseIdx = vNum - 1;
+            break;
+          }
+        }
+      }
+    }
+
+    if (bible[bookIdx] && bible[bookIdx].chapters[chapterIdx] && bible[bookIdx].chapters[chapterIdx][verseIdx]) {
+      text = bible[bookIdx].chapters[chapterIdx][verseIdx];
+      ref = `${bible[bookIdx].name} ${chapterIdx + 1}:${verseIdx + 1}`;
+    }
+
+    resolved.push({ bookIdx, chapterIdx, verseIdx, text, ref, original: bm });
+  });
+
+  if (!resolved.length) {
+    bookmarksList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhum versículo marcado válido encontrado.</p>';
+    return;
+  }
+
+  resolved.forEach(r => {
     const item = document.createElement('div');
     item.className = 'filter-result-item';
     item.innerHTML = `
-      <div class="filter-result-ref">${bm.ref || ''}</div>
-      <div class="filter-result-text">${bm.text || ''}</div>
+      <div class="filter-result-ref">${r.ref}</div>
+      <div class="filter-result-text">${r.text}</div>
     `;
     item.addEventListener('click', () => {
-      currentBookIdx = bm.bookIdx;
-      currentChapterIdx = bm.chapterIdx;
-      currentVerseIdx = bm.verseIdx;
+      currentBookIdx = r.bookIdx;
+      currentChapterIdx = r.chapterIdx;
+      currentVerseIdx = r.verseIdx;
       bookmarksModal.classList.add('hidden');
       renderChapter();
     });
