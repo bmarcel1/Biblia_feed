@@ -132,11 +132,12 @@
     <div id="selectorModal" class="modal hidden">
       <div class="modal-content">
         <div class="modal-header">
-          <h2>Selecionar Livro</h2>
+          <h2 id="selectorTitle">Selecionar Livro</h2>
           <button id="closeModal" class="close-btn">&times;</button>
         </div>
         <div id="booksList" class="books-list"></div>
         <div id="chaptersList" class="chapters-list hidden"></div>
+        <div id="versesList" class="chapters-list hidden"></div>
       </div>
     </div>
 
@@ -245,6 +246,8 @@
           <div class="version-options">
             <button class="version-btn" data-version="nvi">NVI</button>
             <button class="version-btn" data-version="aa">AA</button>
+            <button class="version-btn" data-version="arev">ARA</button>
+            <button class="version-btn" data-version="ntlh">NTLH</button>
           </div>
           <p class="version-current">Versão atual: <span id="versionLabel">NVI</span></p>
         </div>

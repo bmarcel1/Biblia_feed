@@ -256,6 +256,8 @@ footer {
 
 .chapters-list {
   display: grid;
+  max-height: 60vh;
+  overflow-y: auto;
   grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
   gap: 8px;
 }
@@ -313,12 +315,13 @@ textarea {
 
 .version-options {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
 .version-btn {
-  flex: 1;
+  flex: 1 1 22%;
   padding: 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -614,3 +617,10 @@ textarea {
 .tag-chip { border: none; cursor: pointer; font-family: inherit; }
 .tag-chip:active { opacity: .7; }
 .search-mark { background: #e8d5b7; color: #111; padding: 0 2px; border-radius: 3px; }
+
+.verse-gap { color: var(--text-muted); font-size: 0.6em; font-style: italic; }
+.font-size-controls button:disabled { opacity: .35; cursor: default; }
+/* versículos longos com fonte grande: o card rola em vez de cortar */
+.verse-card { overflow-y: auto; }
+
+.verse-card { justify-content: safe center; }

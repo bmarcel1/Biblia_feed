@@ -23,6 +23,22 @@ const VERSIONS = {
       'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/aa.json',
       'https://cdn.jsdelivr.net/gh/thiagobodruk/biblia@master/json/aa.json'
     ]
+  },
+  // NTLH e ARA: o 1º endereço é uma cópia hospedada junto com o app (pasta bibles/),
+  // que é a forma mais confiável (mesmo domínio, sem bloqueio de CORS). Veja o README.
+  ntlh: {
+    name: 'NTLH',
+    urls: [
+      'bibles/NTLH.json',
+      'https://github.com/damarals/biblias/releases/latest/download/NTLH.json'
+    ]
+  },
+  arev: {
+    name: 'ARA',
+    urls: [
+      'bibles/ARA.json',
+      'https://github.com/damarals/biblias/releases/latest/download/ARA.json'
+    ]
   }
 };
 
@@ -309,14 +325,65 @@ safeSet = function(key, value) {
     scheduleSync();
   }
 };
+// Aceita vários formatos de JSON:
+//  [{abbrev, chapters:[[versos]]}]                      (thiagobodruk)
+//  [{name|book, chapters:[{chapter, verses:[{verse,text}]}]}]
+//  {books:[...]}  ou  {"Gênesis": {"1": {"1": "texto"}}}
+const numericSort = (a, b) => parseInt(a, 10) - parseInt(b, 10);
+const GAP_TEXT = '(incluído no versículo anterior)';
+
+function verseText(v) {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object') return String(v.text ?? v.texto ?? v.verse_text ?? v.t ?? '');
+  return String(v ?? '');
+}
+function verseNumber(v) {
+  if (v && typeof v === 'object') {
+    const n = parseInt(v.verse ?? v.number ?? v.versiculo ?? v.n, 10);
+    return isNaN(n) ? null : n;
+  }
+  return null;
+}
+// Lista de versículos → array de textos. Preenche "buracos" (versículos agrupados, ex.: NTLH 1-2)
+function normalizeVerses(list) {
+  let items;
+  if (Array.isArray(list)) {
+    items = list.map((v, i) => ({ n: verseNumber(v) ?? i + 1, t: verseText(v) }));
+  } else if (list && typeof list === 'object') {
+    items = Object.keys(list).sort(numericSort).map(k => ({ n: parseInt(k, 10), t: verseText(list[k]) }));
+  } else {
+    return [];
+  }
+  const out = [];
+  items.forEach(({ n, t }) => {
+    while (out.length < n - 1) out.push(GAP_TEXT);
+    out[n - 1] = t;
+  });
+  return out.map(t => t === undefined ? GAP_TEXT : t);
+}
+function normalizeChapters(chs) {
+  if (Array.isArray(chs)) {
+    return chs.map(ch => normalizeVerses(Array.isArray(ch) ? ch : (ch && (ch.verses || ch.versiculos)) || ch));
+  }
+  if (chs && typeof chs === 'object') {
+    return Object.keys(chs).sort(numericSort).map(k => normalizeVerses(chs[k] && chs[k].verses ? chs[k].verses : chs[k]));
+  }
+  return [];
+}
+
 function normalizeBible(data) {
-  if (!Array.isArray(data) || data.length < 60) throw new Error('Formato inesperado');
-  return data.map((b, i) => {
-    if (!b || !Array.isArray(b.chapters)) throw new Error('Formato inesperado');
+  let books = data;
+  if (!Array.isArray(books) && books && typeof books === 'object') {
+    books = books.books || books.livros || books.data || Object.entries(books).map(([name, chapters]) => ({ name, chapters }));
+  }
+  if (!Array.isArray(books) || books.length < 60) throw new Error('Formato inesperado');
+  return books.map((b, i) => {
+    const chapters = normalizeChapters(Array.isArray(b) ? b : b && b.chapters);
+    if (!b || !chapters.length) throw new Error('Formato inesperado');
     return {
       abbrev: b.abbrev || String(i),
-      name: b.name || b.book || (data.length === 66 ? BOOK_NAMES[i] : b.abbrev) || `Livro ${i + 1}`,
-      chapters: b.chapters
+      name: (books.length === 66 ? BOOK_NAMES[i] : (b.name || b.book || b.abbrev)) || `Livro ${i + 1}`,
+      chapters
     };
   });
 }
@@ -391,7 +458,7 @@ async function loadBible() {
     feed.innerHTML = '';
     const box = document.createElement('div');
     box.className = 'loading';
-    box.innerHTML = 'Erro ao carregar a Bíblia.<br>Verifique a conexão.';
+    box.innerHTML = 'Erro ao carregar a Bíblia.<br>Verifique a conexão' + (currentVersion === 'ntlh' || currentVersion === 'arev' ? ' ou se a pasta <b>bibles/</b> contém o arquivo desta versão (veja o README).' : '.');
     const small = document.createElement('small');
     small.textContent = e.message;
     const retry = document.createElement('button');
@@ -533,6 +600,7 @@ function createVerseCard(bookIdx, chapterIdx, verseIdx, text) {
   const t = document.createElement('div');
   t.className = 'verse-text';
   t.textContent = text;
+  if (text === GAP_TEXT) t.classList.add('verse-gap');
 
   const r = document.createElement('div');
   r.className = 'verse-ref';
@@ -914,14 +982,24 @@ shareBtn.addEventListener('click', async () => {
 });
 
 /* ============ Seletor de livro/capítulo ============ */
+const versesList = $('versesList');
+const selectorTitle = $('selectorTitle');
+
+function showBooksStep() {
+  booksList.classList.remove('hidden');
+  chaptersList.classList.add('hidden');
+  versesList.classList.add('hidden');
+  selectorTitle.textContent = 'Selecionar Livro';
+}
+
 function openBookSelector() {
   if (!bible) {
     alert('A Bíblia ainda não carregou. Aguarde ou toque em "Tentar novamente".');
     return;
   }
-  booksList.classList.remove('hidden');
-  chaptersList.classList.add('hidden');
+  showBooksStep();
   selectorModal.classList.remove('hidden');
+  booksList.scrollTop = 0;
 }
 bookSelector.addEventListener('click', openBookSelector);
 $('gridBtn').addEventListener('click', openBookSelector);
@@ -949,35 +1027,70 @@ function showChapters(bookIdx) {
   backBtn.className = 'book-item';
   backBtn.textContent = '← Voltar aos livros';
   backBtn.style.gridColumn = '1 / -1';
-  backBtn.addEventListener('click', () => {
-    booksList.classList.remove('hidden');
-    chaptersList.classList.add('hidden');
-  });
+  backBtn.addEventListener('click', showBooksStep);
   chaptersList.appendChild(backBtn);
+  selectorTitle.textContent = `${book.name} — capítulo`;
 
   book.chapters.forEach((_, cIdx) => {
     const btn = document.createElement('button');
     btn.className = 'chapter-item';
     btn.textContent = cIdx + 1;
-    btn.addEventListener('click', () => {
-      currentBookIdx = pendingBookIdx;
-      currentChapterIdx = cIdx;
-      currentVerseIdx = 0;
-      selectorModal.classList.add('hidden');
-      booksList.classList.remove('hidden');
-      chaptersList.classList.add('hidden');
-      renderChapter(true);
-    });
+    btn.addEventListener('click', () => showVerses(pendingBookIdx, cIdx));
     chaptersList.appendChild(btn);
   });
 }
 
+function showVerses(bookIdx, cIdx) {
+  const book = bible[bookIdx];
+  const total = book.chapters[cIdx].length;
+  chaptersList.classList.add('hidden');
+  versesList.classList.remove('hidden');
+  versesList.innerHTML = '';
+  selectorTitle.textContent = `${book.name} ${cIdx + 1} — versículo`;
+
+  const go = (vIdx) => {
+    currentBookIdx = bookIdx;
+    currentChapterIdx = cIdx;
+    currentVerseIdx = vIdx;
+    selectorModal.classList.add('hidden');
+    showBooksStep();
+    renderChapter(true);
+  };
+
+  const backBtn = document.createElement('button');
+  backBtn.className = 'book-item';
+  backBtn.textContent = '← Voltar aos capítulos';
+  backBtn.style.gridColumn = '1 / -1';
+  backBtn.addEventListener('click', () => showChapters(bookIdx));
+  versesList.appendChild(backBtn);
+
+  const startBtn = document.createElement('button');
+  startBtn.className = 'book-item';
+  startBtn.textContent = `Começar no início do capítulo ${cIdx + 1}`;
+  startBtn.style.gridColumn = '1 / -1';
+  startBtn.addEventListener('click', () => go(0));
+  versesList.appendChild(startBtn);
+
+  for (let v = 0; v < total; v++) {
+    const btn = document.createElement('button');
+    btn.className = 'chapter-item';
+    btn.textContent = v + 1;
+    btn.addEventListener('click', () => go(v));
+    versesList.appendChild(btn);
+  }
+}
+
 /* ============ Tema e fonte ============ */
 let currentTheme = localStorage.getItem('versy_theme') || 'dark';
-let fontSizeIndex = parseInt(localStorage.getItem('versy_fontSize') || '1', 10);
+const fontSizes = [12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 42, 48];   // px
+// Migração: o valor antigo era um índice (0,1,2 = 22,28,36 px)
+let fontSizeIndex = (() => {
+  const px = parseInt(localStorage.getItem('versy_fontSizePx'), 10);
+  if (px) return Math.max(0, fontSizes.findIndex(f => f >= px) === -1 ? fontSizes.length - 1 : fontSizes.findIndex(f => f >= px));
+  const old = parseInt(localStorage.getItem('versy_fontSize'), 10);
+  return [5, 7, 9][old] ?? 7;
+})();
 let currentFontFamily = localStorage.getItem('versy_fontFamily') || 'system';
-const fontSizes = [22, 28, 36];
-const fontLabels = ['Pequeno', 'Médio', 'Grande'];
 const fontFamilies = {
   system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
   'Literata': '"Literata", Georgia, serif',
@@ -987,7 +1100,7 @@ const fontFamilies = {
   'Libre Baskerville': '"Libre Baskerville", Georgia, serif',
   'Source Sans 3': '"Source Sans 3", system-ui, sans-serif'
 };
-if (!(fontSizeIndex >= 0 && fontSizeIndex < fontSizes.length)) fontSizeIndex = 1;
+if (!(fontSizeIndex >= 0 && fontSizeIndex < fontSizes.length)) fontSizeIndex = 7;
 
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
@@ -1000,8 +1113,10 @@ function applyTheme(theme) {
 
 function applyFontSize() {
   document.documentElement.style.setProperty('--verse-size', fontSizes[fontSizeIndex] + 'px');
-  $('fontSizeLabel').textContent = fontLabels[fontSizeIndex];
-  safeSet('versy_fontSize', String(fontSizeIndex));
+  $('fontSizeLabel').textContent = fontSizes[fontSizeIndex] + ' px';
+  $('fontSmaller').disabled = fontSizeIndex === 0;
+  $('fontLarger').disabled = fontSizeIndex === fontSizes.length - 1;
+  safeSet('versy_fontSizePx', String(fontSizes[fontSizeIndex]));
 }
 
 function applyFontFamily(family) {
