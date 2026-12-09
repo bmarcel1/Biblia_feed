@@ -4,8 +4,16 @@ App web de leitura bíblica estilo feed (com curtidas, salvamentos e notas).
 
 ## Versão
 
-- **NVI** (Nova Versão Internacional) e **AA** em português
-- Texto carregado dinamicamente de fonte pública
+- **NVI**, **AA** (Almeida Revista e Atualizada, Imprensa Bíblica), **ARA** (Almeida Revista e Atualizada, SBB) e **NTLH** em português
+- Texto carregado dinamicamente (NVI e AA de fonte pública; ARA e NTLH da pasta `bibles/`)
+
+### Como habilitar ARA e NTLH
+
+1. Baixe `ARA.json` e `NTLH.json` em https://github.com/damarals/biblias/releases/latest
+2. Coloque os dois arquivos junto do `index.html` (ou numa pasta `bibles/`).
+3. Faça o upload para o GitHub Pages. Hospedar no mesmo domínio evita bloqueios de CORS.
+
+Na NTLH alguns versículos são agrupados na origem; o app mostra "(incluído no versículo anterior)" nos números que ficam sem texto.
 
 ## Como usar
 
@@ -38,7 +46,8 @@ Fluxo:
 - **Categorias com #** em cada versículo e busca por `#tag` (na lupa do topo ou no botão # do menu inferior)
 - Suporte a **NVI** e **AA**
 - Tema claro, escuro e **Kindle** (fundo amarelo/sepia)
-- Ajuste de tamanho da fonte
+- Ajuste de tamanho da fonte em 12 níveis (12 a 48 px)
+- Seletor de **livro → capítulo → versículo**
 - **6 opções de fonte** (sistema + Literata, Merriweather, Lora, EB Garamond, Libre Baskerville, Source Sans 3)
 - Interface mobile-first
 - Login com e-mail e senha + confirmação por e-mail

@@ -24,11 +24,12 @@ const VERSIONS = {
       'https://cdn.jsdelivr.net/gh/thiagobodruk/biblia@master/json/aa.json'
     ]
   },
-  // NTLH e ARA: o 1º endereço é uma cópia hospedada junto com o app (pasta bibles/),
+  // NTLH e ARA: os 1ºs endereços são cópias hospedadas junto com o app (raiz ou pasta bibles/),
   // que é a forma mais confiável (mesmo domínio, sem bloqueio de CORS). Veja o README.
   ntlh: {
     name: 'NTLH',
     urls: [
+      'NTLH.json',
       'bibles/NTLH.json',
       'https://github.com/damarals/biblias/releases/latest/download/NTLH.json'
     ]
@@ -36,6 +37,7 @@ const VERSIONS = {
   arev: {
     name: 'ARA',
     urls: [
+      'ARA.json',
       'bibles/ARA.json',
       'https://github.com/damarals/biblias/releases/latest/download/ARA.json'
     ]
