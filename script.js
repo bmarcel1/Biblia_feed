@@ -569,6 +569,12 @@ function makeResultItem(r, onClick, opts = {}) {
   txt.className = 'filter-result-text';
   if (opts.highlight) txt.innerHTML = opts.highlight; else txt.textContent = r.text;
   item.append(ref, txt);
+  if (opts.note) {
+    const n = document.createElement('div');
+    n.className = 'filter-result-note';
+    n.textContent = opts.note;
+    item.appendChild(n);
+  }
   if (r.tags && r.tags.length) {
     const t = document.createElement('div');
     t.className = 'filter-result-tags';
@@ -835,7 +841,15 @@ function updateBookmarkButton() {
   bookmarkBtn.classList.toggle('bookmarked', isCurrentBookmark());
 }
 
+function updateNoteButton() {
+  const noteBtn = $('noteBtn');
+  if (!noteBtn) return;
+  const has = !!bible && !!notes[getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx)];
+  noteBtn.classList.toggle('has-note', has);
+}
+
 function updateLikeButton() {
+  updateNoteButton();
   if (!bible) { likeBtn.classList.remove('liked'); return; }
   likeBtn.classList.toggle('liked', liked.has(getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx)));
 }
@@ -1168,20 +1182,81 @@ $('fontLarger').addEventListener('click', () => {
 });
 
 /* ============ Notas ============ */
-notasBtn.addEventListener('click', () => {
+// Botão de ação (ao lado do curtir): criar / editar a nota do versículo atual
+const noteBtn = $('noteBtn');
+const noteRef = $('noteRef');
+const deleteNoteBtn = $('deleteNote');
+let editingNoteKey = null;
+
+function openNoteEditor() {
   if (!bible) return;
-  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  notesArea.value = notes[key] || '';
+  editingNoteKey = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
+  noteRef.textContent = `${bible[currentBookIdx].name} ${currentChapterIdx + 1}:${currentVerseIdx + 1}`;
+  notesArea.value = notes[editingNoteKey] || '';
+  deleteNoteBtn.classList.toggle('hidden', !notes[editingNoteKey]);
   notasModal.classList.remove('hidden');
-});
+  notesArea.focus();
+}
+noteBtn.addEventListener('click', openNoteEditor);
 closeNotas.addEventListener('click', () => notasModal.classList.add('hidden'));
 saveNotes.addEventListener('click', () => {
-  if (!bible) return;
-  const key = getVerseKey(currentBookIdx, currentChapterIdx, currentVerseIdx);
-  if (notesArea.value.trim()) notes[key] = notesArea.value; else delete notes[key];
+  if (!bible || !editingNoteKey) return;
+  if (notesArea.value.trim()) notes[editingNoteKey] = notesArea.value.trim(); else delete notes[editingNoteKey];
   safeSet('versy_notes', notes);
   notasModal.classList.add('hidden');
+  updateNoteButton();
 });
+deleteNoteBtn.addEventListener('click', () => {
+  if (!editingNoteKey || !confirm('Excluir esta nota?')) return;
+  delete notes[editingNoteKey];
+  safeSet('versy_notes', notes);
+  notasModal.classList.add('hidden');
+  updateNoteButton();
+});
+
+// Botão do menu inferior: ver todas as notas (como a lista de curtidas)
+const notesListModal = $('notesListModal');
+const notesList = $('notesList');
+
+function renderNotesList() {
+  notesList.innerHTML = '';
+  const results = [];
+  Object.keys(notes).forEach(key => {
+    const p = parseVerseKey(key);
+    if (!p || !notes[key]) return;
+    const chapter = bible[p.bookIdx] && bible[p.bookIdx].chapters[p.chapterIdx];
+    if (!chapter || chapter[p.verseIdx] === undefined) return;
+    results.push({ ...p, key, text: chapter[p.verseIdx], ref: `${bible[p.bookIdx].name} ${p.chapterIdx + 1}:${p.verseIdx + 1}` });
+  });
+  if (!results.length) {
+    notesList.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:20px;">Nenhuma nota ainda. Toque no ícone de nota em um versículo para criar.</p>';
+    return;
+  }
+  results.sort((a, b) => a.bookIdx - b.bookIdx || a.chapterIdx - b.chapterIdx || a.verseIdx - b.verseIdx);
+  results.forEach(r => {
+    const item = makeResultItem(r, () => goToVerse(r, notesListModal), { note: notes[r.key] });
+    // editar sem sair da lista
+    const edit = document.createElement('button');
+    edit.className = 'note-edit-btn';
+    edit.textContent = 'Editar nota';
+    edit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      currentBookIdx = r.bookIdx; currentChapterIdx = r.chapterIdx; currentVerseIdx = r.verseIdx;
+      notesListModal.classList.add('hidden');
+      renderChapter(true);
+      openNoteEditor();
+    });
+    item.appendChild(edit);
+    notesList.appendChild(item);
+  });
+}
+
+notasBtn.addEventListener('click', () => {
+  if (!bible) { alert('Aguarde a Bíblia carregar.'); return; }
+  renderNotesList();
+  notesListModal.classList.remove('hidden');
+});
+$('closeNotesList').addEventListener('click', () => notesListModal.classList.add('hidden'));
 
 /* ============ Categorias (#) ============ */
 const tagsModal = $('tagsModal');

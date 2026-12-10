@@ -75,6 +75,12 @@
           <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
         </svg>
       </button>
+      <button class="action-btn" id="noteBtn" aria-label="Criar nota">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </button>
       <button class="action-btn" id="tagBtn" aria-label="Categorizar com #">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="4" y1="9" x2="20" y2="9"></line>
@@ -94,9 +100,12 @@
           <rect x="3" y="14" width="7" height="7"></rect>
         </svg>
       </button>
-      <button class="icon-btn" id="notasBtn" aria-label="Notas">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      <button class="icon-btn" id="notasBtn" aria-label="Ver todas as notas">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="8" y1="13" x2="16" y2="13"></line>
+          <line x1="8" y1="17" x2="14" y2="17"></line>
         </svg>
       </button>
       <button class="icon-btn" id="likesBtn" aria-label="Versículos curtidos">
@@ -145,12 +154,13 @@
     <div id="notasModal" class="modal hidden">
       <div class="modal-content">
         <div class="modal-header">
-          <h2>Notas</h2>
+          <h2>Nota do versículo</h2>
           <button id="closeNotas" class="close-btn">&times;</button>
         </div>
-        <p>Anotações pessoais sobre o versículo.</p>
+        <p id="noteRef" style="font-weight:600;"></p>
         <textarea id="notesArea" placeholder="Suas anotações pessoais..."></textarea>
         <button id="saveNotes" class="primary-btn">Salvar nota</button>
+        <button id="deleteNote" class="note-delete-btn hidden">Excluir nota</button>
       </div>
     </div>
 
@@ -165,6 +175,17 @@
         <div id="currentTags" class="tags-list"></div>
         <input type="text" id="tagInput" placeholder="#familia #amor" autocomplete="off">
         <button id="addTagsBtn" class="primary-btn" style="margin-top:12px;">Adicionar</button>
+      </div>
+    </div>
+
+    <!-- Lista de todas as notas -->
+    <div id="notesListModal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Minhas notas</h2>
+          <button id="closeNotesList" class="close-btn">&times;</button>
+        </div>
+        <div id="notesList" class="filter-results"></div>
       </div>
     </div>
 
