@@ -271,16 +271,16 @@ function backupLocal(reason) {
   } catch (e) { /* sem espaço: ignora */ }
 }
 
-function showSyncWarning(show) {
+function showSyncWarning(show, detail) {
   let bar = document.getElementById('syncWarning');
   if (!show) { if (bar) bar.remove(); return; }
-  if (bar) return;
+  if (bar) bar.remove();
   bar = document.createElement('div');
   bar.id = 'syncWarning';
   bar.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9999;background:#b3261e;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;';
   const t = document.createElement('span');
   t.style.flex = '1';
-  t.textContent = 'Não consegui carregar seus dados da nuvem. Nada será sobrescrito até conseguir.';
+  t.textContent = 'Não consegui carregar seus dados da nuvem. Nada será sobrescrito até conseguir.' + (detail ? ` (${detail})` : '');
   const b = document.createElement('button');
   b.textContent = 'Tentar de novo';
   b.style.cssText = 'background:#fff;color:#b3261e;border:none;border-radius:8px;padding:6px 10px;font-weight:600;';
@@ -330,7 +330,7 @@ async function loadUserData() {
   } catch (e) {
     userDataReady = false;
     console.warn('Falha ao carregar dados do usuário:', e);
-    showSyncWarning(true);
+    showSyncWarning(true, [e && e.code, e && e.message].filter(Boolean).join(' · ').slice(0, 140));
   }
 }
 

@@ -65,3 +65,8 @@ Para uso comercial ou redistribuição, obtenha a licença adequada.
 - Ícones SVG inline no HTML.
 
 Feito para rodar direto no GitHub Pages. Aproveite a leitura!
+
+
+## Sincronização na nuvem (Supabase)
+
+Para curtidas, marcadores, notas e categorias sincronizarem entre aparelhos, rode o arquivo `supabase_setup.sql` uma vez no painel do Supabase (SQL Editor). Sem a tabela `user_data`, o app funciona só com os dados do próprio aparelho/navegador e mostra um aviso vermelho.
