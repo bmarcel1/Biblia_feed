@@ -515,6 +515,7 @@ function legacyKeyToNew(key) {
   const abbrev = parts.join('-');
   if (isNaN(v) || isNaN(c)) return null;
   let idx = bible.findIndex(b => b.abbrev === abbrev);
+  if (idx < 0) idx = bible.findIndex(b => (b.abbrev || '').toLowerCase() === abbrev.toLowerCase());   // Jo ≠ Jó
   if (idx < 0) idx = bible.findIndex(b => fold(b.abbrev || '') === fold(abbrev));
   if (idx < 0) idx = bible.findIndex(b => fold(b.name || '').replace(/\s+/g, '') === fold(abbrev).replace(/\s+/g, ''));
   if (idx < 0) return null;
@@ -1582,3 +1583,9 @@ document.addEventListener('keydown', (e) => {
 updateVersionUI();
 checkSession(); // verifica login antes de carregar a Bíblia
 
+
+
+// PWA: registra o service worker (necessário para o app instalável / Play Store)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

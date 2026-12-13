@@ -625,7 +625,15 @@ textarea {
 
 .verse-card { justify-content: safe center; }
 
-.action-btn.has-note svg { stroke: var(--accent); fill: var(--accent); fill-opacity: .25; }
+/* Nota: lápis vazio quando não há anotação; nota preenchida + ponto quando há */
+#noteBtn { position: relative; }
+#noteBtn .note-icon-filled, #noteBtn .note-badge { display: none; }
+#noteBtn.has-note .note-icon-empty { display: none; }
+#noteBtn.has-note .note-icon-filled { display: block; }
+#noteBtn.has-note .note-badge {
+  display: block; position: absolute; top: 8px; right: 8px; width: 10px; height: 10px;
+  border-radius: 50%; background: #ff3b30; border: 2px solid var(--bg);
+}
 .filter-result-note {
   margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent);
   background: rgba(127,127,127,.12); border-radius: 4px; font-size: 14px; white-space: pre-wrap;
