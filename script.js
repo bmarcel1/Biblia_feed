@@ -239,6 +239,7 @@ logoutBtn.addEventListener('click', async () => {
     await supabaseClient.auth.signOut();
   }
   currentUser = null;
+  userDataReady = false;
   showAuth();
   settingsModal.classList.add('hidden');
 });
@@ -259,6 +260,35 @@ if (supabaseClient) {
 }
 
 /* ============ Sincronização com perfil do usuário (Supabase) ============ */
+let userDataReady = false;   // só sincroniza para a nuvem depois de ler a nuvem com sucesso
+
+// Guarda uma cópia local de segurança antes de qualquer fusão/migração
+function backupLocal(reason) {
+  try {
+    const snap = { at: new Date().toISOString(), reason, liked: [...liked], notes, categories, bookmarks };
+    if (!snap.liked.length && !Object.keys(notes).length && !Object.keys(categories).length && !bookmarks.length) return;
+    localStorage.setItem('versy_backup_last', JSON.stringify(snap));
+  } catch (e) { /* sem espaço: ignora */ }
+}
+
+function showSyncWarning(show) {
+  let bar = document.getElementById('syncWarning');
+  if (!show) { if (bar) bar.remove(); return; }
+  if (bar) return;
+  bar = document.createElement('div');
+  bar.id = 'syncWarning';
+  bar.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9999;background:#b3261e;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;';
+  const t = document.createElement('span');
+  t.style.flex = '1';
+  t.textContent = 'Não consegui carregar seus dados da nuvem. Nada será sobrescrito até conseguir.';
+  const b = document.createElement('button');
+  b.textContent = 'Tentar de novo';
+  b.style.cssText = 'background:#fff;color:#b3261e;border:none;border-radius:8px;padding:6px 10px;font-weight:600;';
+  b.addEventListener('click', () => loadUserData());
+  bar.append(t, b);
+  document.body.appendChild(bar);
+}
+
 async function loadUserData() {
   if (!supabaseClient || !currentUser) return;
   try {
@@ -266,34 +296,46 @@ async function loadUserData() {
       .from('user_data')
       .select('*')
       .eq('user_id', currentUser.id)
-      .single();
-    if (error && error.code !== 'PGRST116') {
-      console.warn('Erro ao carregar dados do usuário:', error.message);
-      return;
-    }
+      .maybeSingle();
+    if (error) throw error;
+    backupLocal('antes de carregar da nuvem');
+
     if (data) {
-      if (Array.isArray(data.likes)) liked = new Set(data.likes);
-      if (data.notes && typeof data.notes === 'object') notes = data.notes;
-      if (data.categories && typeof data.categories === 'object') categories = data.categories;
-      if (Array.isArray(data.bookmarks)) bookmarks = data.bookmarks;
-      // Atualiza localStorage como cache (sem reenviar ao servidor)
-      syncPaused = true;
-      safeSet('versy_liked', [...liked]);
-      safeSet('versy_notes', notes);
-      safeSet('versy_categories', categories);
-      safeSet('versy_bookmarks', bookmarks);
-      syncPaused = false;
-    } else {
-      // Primeira vez na nuvem: envia o que já existe localmente
-      saveUserData();
+      // FUSÃO: nada se perde nem do aparelho nem da nuvem
+      if (Array.isArray(data.likes)) data.likes.forEach(k => liked.add(k));
+      if (data.notes && typeof data.notes === 'object') {
+        Object.keys(data.notes).forEach(k => { if (!notes[k]) notes[k] = data.notes[k]; });
+      }
+      if (data.categories && typeof data.categories === 'object') {
+        Object.keys(data.categories).forEach(k => {
+          categories[k] = [...new Set([...(categories[k] || []), ...(data.categories[k] || [])])];
+        });
+      }
+      if (Array.isArray(data.bookmarks)) {
+        const id = b => `${b.bookIdx}:${b.chapterIdx}:${b.verseIdx}`;
+        const seen = new Set(bookmarks.map(id));
+        data.bookmarks.forEach(b => { if (b && !seen.has(id(b))) { bookmarks.push(b); seen.add(id(b)); } });
+      }
     }
+    userDataReady = true;
+    showSyncWarning(false);
+    if (bible) migrateKeys();
+    syncPaused = true;
+    safeSet('versy_liked', [...liked]);
+    safeSet('versy_notes', notes);
+    safeSet('versy_categories', categories);
+    safeSet('versy_bookmarks', bookmarks);
+    syncPaused = false;
+    saveUserData();   // envia o resultado da fusão (cobre dados só locais e nuvem vazia)
   } catch (e) {
-    console.warn('Falha ao sincronizar dados:', e);
+    userDataReady = false;
+    console.warn('Falha ao carregar dados do usuário:', e);
+    showSyncWarning(true);
   }
 }
 
 async function saveUserData() {
-  if (!supabaseClient || !currentUser) return;
+  if (!supabaseClient || !currentUser || !userDataReady) return;   // nunca grava por cima sem ter lido antes
   try {
     const payload = {
       user_id: currentUser.id,
@@ -527,8 +569,8 @@ function migrateKeys() {
   const newLiked = new Set();
   liked.forEach(k => {
     const nk = legacyKeyToNew(k);
-    if (nk) newLiked.add(nk);
-    if (nk !== k) changed = true;
+    if (nk) { newLiked.add(nk); if (nk !== k) changed = true; }
+    else newLiked.add(k);   // não conseguiu converter: mantém a chave original (nunca apaga)
   });
   const convertMap = (obj, merge) => {
     const out = {};
@@ -543,6 +585,7 @@ function migrateKeys() {
   const newNotes = convertMap(notes, false);
   const newCats = convertMap(categories, true);
   if (changed) {
+    backupLocal('antes de converter chaves');
     liked = newLiked; notes = newNotes; categories = newCats;
     safeSet('versy_liked', [...liked]);
     safeSet('versy_notes', notes);
@@ -831,7 +874,6 @@ feed.addEventListener('scroll', onScroll);
 
 function isCurrentBookmark() {
   return bookmarks.some(b =>
-    b.version === currentVersion &&
     b.bookIdx === currentBookIdx &&
     b.chapterIdx === currentChapterIdx &&
     b.verseIdx === currentVerseIdx
@@ -870,7 +912,7 @@ likeBtn.addEventListener('click', () => {
 
 bookmarkBtn.addEventListener('click', () => {
   if (!bible) return;
-  const keyMatch = (b) => b.version === currentVersion && b.bookIdx === currentBookIdx && b.chapterIdx === currentChapterIdx && b.verseIdx === currentVerseIdx;
+  const keyMatch = (b) => b.bookIdx === currentBookIdx && b.chapterIdx === currentChapterIdx && b.verseIdx === currentVerseIdx;
   const idx = bookmarks.findIndex(keyMatch);
   if (idx >= 0) {
     bookmarks.splice(idx, 1);
@@ -901,7 +943,7 @@ function renderBookmarksList() {
     return;
   }
 
-  const list = bookmarks.filter(b => b.version === currentVersion);
+  const list = bookmarks;
   const resolved = [];
   [...list].reverse().forEach(bm => {
     const pos = resolveBookmark(bm);
@@ -1589,3 +1631,54 @@ checkSession(); // verifica login antes de carregar a Bíblia
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+
+/* ============ Backup manual (texto) ============ */
+(function setupBackup() {
+  const box = document.getElementById('backupText');
+  const msg = document.getElementById('backupMsg');
+  const autoBtn = document.getElementById('backupAuto');
+  if (!box) return;
+  const say = (t) => { msg.textContent = t; };
+
+  if (localStorage.getItem('versy_backup_last')) autoBtn.classList.remove('hidden');
+
+  function mergeBackup(b) {
+    if (!b || typeof b !== 'object') throw new Error('formato');
+    (b.liked || b.likes || []).forEach(k => liked.add(k));
+    Object.keys(b.notes || {}).forEach(k => { if (!notes[k]) notes[k] = b.notes[k]; });
+    Object.keys(b.categories || {}).forEach(k => {
+      categories[k] = [...new Set([...(categories[k] || []), ...b.categories[k]])];
+    });
+    const id = x => `${x.bookIdx}:${x.chapterIdx}:${x.verseIdx}`;
+    const seen = new Set(bookmarks.map(id));
+    (b.bookmarks || []).forEach(x => { if (x && !seen.has(id(x))) { bookmarks.push(x); seen.add(id(x)); } });
+    if (bible) migrateKeys();
+    safeSet('versy_liked', [...liked]);
+    safeSet('versy_notes', notes);
+    safeSet('versy_categories', categories);
+    safeSet('versy_bookmarks', bookmarks);
+    updateLikeButton(); updateBookmarkButton();
+  }
+
+  document.getElementById('backupExport').addEventListener('click', async () => {
+    box.value = JSON.stringify({ app: 'biblegram', at: new Date().toISOString(), liked: [...liked], notes, categories, bookmarks });
+    box.select();
+    try { await navigator.clipboard.writeText(box.value); say('Backup copiado. Cole em um lugar seguro (ex.: nas suas notas).'); }
+    catch (e) { say('Backup gerado acima. Copie o texto manualmente.'); }
+  });
+
+  document.getElementById('backupImport').addEventListener('click', () => {
+    try {
+      mergeBackup(JSON.parse(box.value));
+      say(`Restaurado: ${liked.size} curtidas, ${bookmarks.length} marcadores, ${Object.keys(notes).length} notas, ${Object.keys(categories).length} versículos com categoria.`);
+    } catch (e) { say('Texto de backup inválido.'); }
+  });
+
+  autoBtn.addEventListener('click', () => {
+    try {
+      mergeBackup(JSON.parse(localStorage.getItem('versy_backup_last')));
+      say('Backup automático restaurado (fundido com os dados atuais).');
+    } catch (e) { say('Não foi possível ler o backup automático.'); }
+  });
+})();

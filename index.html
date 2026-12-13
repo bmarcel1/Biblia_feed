@@ -315,6 +315,17 @@
           </select>
         </div>
         <div class="settings-section">
+          <h3>Backup dos meus dados</h3>
+          <p style="font-size:13px;color:var(--text-muted);margin:0 0 8px;">Curtidas, marcadores, notas e categorias. Gere o texto, guarde onde quiser e cole aqui para restaurar.</p>
+          <textarea id="backupText" rows="4" style="width:100%;box-sizing:border-box;font-size:12px;" placeholder="O backup aparece aqui. Para restaurar, cole um backup e toque em Restaurar."></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button id="backupExport" class="note-edit-btn">Gerar e copiar</button>
+            <button id="backupImport" class="note-edit-btn">Restaurar</button>
+            <button id="backupAuto" class="note-edit-btn hidden">Recuperar backup automático</button>
+          </div>
+          <p id="backupMsg" style="font-size:13px;margin:8px 0 0;"></p>
+        </div>
+        <div class="settings-section">
           <button id="logoutBtn" class="primary-btn" style="margin-top: 20px; background: #ff4d6d; color: white;">Sair</button>
         </div>
       </div>
